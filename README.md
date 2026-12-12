@@ -52,7 +52,12 @@ The **Settings** shelf, last in the row (one left arrow from All), is how things
 
 The **Teach** shelf, just before Settings, teaches the voices a word the way you say it. Pick the word (Enter on Word; it starts as "hey"), press r and say it into your microphone for three seconds, press Space to hear the take, and press i: the speak skill's `teach` command measures the take and rebuilds the voice model, in the background, so every voice says it your way. pick records from the input macOS uses by default, by name, because AVFoundation's first device is often a virtual one, such as Zoom's. The first recording asks macOS for microphone access for your terminal. Words you've taught are listed with whether the voices have learned them yet; takes stay in `~/.cache/fnaf-sounds/teach`.
 
-The **Themes** shelf, between Teach and Settings, switches the Claude app's look: the themes mod in `~/Documents/claude-mods` (its scenes, such as Snow pines: Friends, Cabin and Night bus, then Off). Enter or Space on a row, or its number, applies it at once, with no install step: pick writes the scene's name to `~/Documents/claude-mods/.themes-choice`, and every open desktop chat switches within a second. The list comes from the mod's `themes/catalog.json`, which its build writes along with the scenes, so a new theme shows up without a change to pick.
+The **Themes** shelf, between Teach and Settings, switches the Claude app's look: the themes mod in `~/Documents/claude-mods` (its scenes, such as Snow pines: Friends, Cabin, and Night bus, then Off). Three rows at the top choose which scenes are listed, and `-` and `+` change them:
+- **Look:** system, light, or dark. Light or dark also sets the window for a scene that can show either, and lists only the scenes that can show it. System follows the computer and lists them all.
+- **Type:** all, or one theme, such as Automata or Sports.
+- **Busy:** any, or a level from 1 (barely moves) to 5 (always something happening).
+
+Type and Busy only narrow the list and never switch the scene on show. Each change is written at once to `~/Documents/claude-mods/.themes-settings.json`, the settings the mod itself reads, and the file's other keys (teams, live games, and the Kalshi market) stay as they were. Below the three rows, each scene shows how busy it is as five dots, and ● marks the one on show. Enter or Space on a scene, or its number in the filtered list, applies it at once, with no install step: pick writes the scene's id to `~/Documents/claude-mods/.themes-choice`, and every open desktop chat switches within a second. Off is always listed. The list comes from the mod's `themes/catalog.json`, which its build writes along with the scenes. A new theme shows up there without a change to pick.
 
 The board opens on what is installed. Nothing you change is kept until you press i: the header says "● not installed" while you have changes, q asks once before dropping them, and r puts everything back to how it was when you opened the board, reinstalling the original if you installed in between. An install reaches open Claude Code sessions too, from their next event.
 
@@ -63,7 +68,7 @@ The board opens on what is installed. Nothing you change is kept until you press
 | / | filter by name; Enter keeps it, Esc clears it |
 | Enter or Space | play or stop the highlighted sound |
 | 1 2 3 4 | put it on Prompt, Alert, Done or Reply |
-| - + | change the highlighted setting or knob |
+| - + | change the highlighted setting, knob, or Themes filter |
 | t | knobs for a synthesized sound (Esc closes) |
 | r (on Teach) | record the word; R resets there |
 | p | play the four events in order |

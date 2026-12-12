@@ -1,7 +1,7 @@
 // The terminal soundboard. It lists the audio files in your clips folder next to the
 // synthesized sounds, previews them, puts one on each Claude Code event, and installs.
 // Run it with: pick (or node pick.mjs pick)
-import { readdirSync, statSync, openSync, readSync, closeSync, readFileSync, writeFileSync, existsSync, mkdirSync, unlinkSync } from "node:fs";
+import { readdirSync, statSync, openSync, readSync, closeSync, readFileSync, writeFileSync, existsSync, mkdirSync, unlinkSync, renameSync } from "node:fs";
 import { join, extname, basename } from "node:path";
 import { spawn, spawnSync } from "node:child_process";
 import { tmpdir } from "node:os";
@@ -24,6 +24,13 @@ const TEACH = "Teach"; // record a word the way Jai says it, and teach the voice
 const TAKE_SECONDS = 3;
 const SETTINGS = "Settings"; // how things play: levels, the drop while you talk, voice speed, speech
 const THEMES = "Themes"; // the Claude app's look, from the themes mod's catalog; picking one applies it at once
+// the Themes shelf's three filter rows, as the themes mod's .themes-settings.json spells them (its src/SETTINGS.md)
+const LOOKS = ["system", "light", "dark"], BUSY_LEVELS = [0, 1, 2, 3, 4, 5];
+const THEME_FILTERS = [
+  { kind: "themefilter", group: THEMES, id: "look", name: "Look", blurb: "light or dark forces the window and lists only scenes that can show it" },
+  { kind: "themefilter", group: THEMES, id: "type", name: "Type", blurb: "lists one theme's scenes; never switches the scene by itself" },
+  { kind: "themefilter", group: THEMES, id: "busy", name: "Busy", blurb: "1 barely moves, 5 always has something happening; lists only that level" },
+];
 const clampTo = (v, [lo, hi]) => Math.min(hi, Math.max(lo, v));
 const NONE = { kind: "none", name: "No sound", group: "", seconds: null, blurb: "Put this on an event with 1 to 4 and that event plays nothing." };
 const PREVIEW_GAIN = "0.6"; // previews play a little under full volume; some clips are screams
@@ -131,7 +138,7 @@ export function createState(deps, lib) {
   const S = {
     deps, lib, items: lib.items.concat(synth, voices), groups: ["All"].concat(lib.groups.map((g) => g.label), [SYNTH], voices.length ? [VOICES] : [], sp ? [TEACH] : [], themes ? [THEMES] : [], [SETTINGS]),
     theme: themes ? themes.current : null,
-    themeRows: themes ? themes.rows.map((t) => ({ kind: "theme", id: t.id, name: t.name, group: THEMES, blurb: t.blurb })) : [],
+    themeRows: themes ? themes.rows.map((t) => ({ kind: "theme", id: t.id, name: t.name, group: THEMES, blurb: t.blurb, theme: t.theme, busy: t.busy, looks: t.looks })) : [],
     voice: (sp && sp.voice) || (v ? v.current : null),
     // the voice Läsa reads audiobooks in (its settings file), set with b on the Voices shelf
     bookVoice: deps.readBookVoice ? deps.readBookVoice() : null,
@@ -145,6 +152,9 @@ export function createState(deps, lib) {
     slots: saved || presetSpec(NG, "night1"), playing: null, muted: existsSync(deps.muteFile), quit: false, installed: false,
     msg: "",
   };
+  // the Themes filters: each theme once, in catalog order, and the look, type and busy level the settings file holds
+  S.themeTypes = [...new Set(S.themeRows.map((t) => t.theme).filter(Boolean))];
+  S.themeView = themeView(themes && deps.readThemeSettings ? deps.readThemeSettings() : {}, S.themeTypes);
   // launch: how things were when pick opened (r goes back to it). base: what is installed now.
   for (const slot of Object.values(S.slots)) if (slot && slot.type === "synth") S.knobs[slot.id] = clone(slot.p || {});
   S.launch = clone({ slots: S.slots, voice: S.voice, cfg: S.cfg });
@@ -179,13 +189,39 @@ function settingRows(S) {
   if (S.cfg) row("quiet", "Everything", { blurb: "Quiets spoken replies and sound effects together right away, like typing shh." });
   return rows;
 }
+// The themes mod's .themes-settings.json (src/SETTINGS.md in the mod). A missing or broken file reads as {}. A write
+// reads the file again, changes only the keys it is given and keeps the rest (teams, live games, Kalshi), and goes
+// through a temporary file, so the sessions watching it never read half of one.
+export function readThemeSettings(path) {
+  try { const s = JSON.parse(readFileSync(path, "utf8")); return s && typeof s === "object" && !Array.isArray(s) ? s : {}; } catch (e) { return {}; }
+}
+export function writeThemeSettings(path, patch) {
+  const s = Object.assign(readThemeSettings(path), patch), tmp = `${path}.${process.pid}.tmp`;
+  writeFileSync(tmp, JSON.stringify(s, null, 2) + "\n");
+  renameSync(tmp, path);
+  return s;
+}
+// look, type and busy from the settings file; a value the mod would not know reads as its default
+function themeView(saved, types) {
+  const s = saved || {};
+  return { look: LOOKS.includes(s.look) ? s.look : "system", type: types.includes(s.type) ? s.type : "", busy: BUSY_LEVELS.includes(s.busy) ? s.busy : 0 };
+}
+// a scene is listed when it can show in the look (system lists every one), is of the type and at the busy level; Off always is
+export function themeShows(row, view) {
+  if (row.id === "off") return true;
+  const looks = row.looks || ["light", "dark"]; // a scene with no scheme of its own shows in either, as the mod's build says
+  return (view.look === "system" || looks.includes(view.look)) && (!view.type || row.theme === view.type) && (!view.busy || row.busy === view.busy);
+}
+const themeScenes = (S) => S.themeRows.filter((t) => themeShows(t, S.themeView));
+const themeChoices = (S, id) => id === "look" ? LOOKS : id === "type" ? [""].concat(S.themeTypes) : BUSY_LEVELS;
+const busyDots = (n) => n ? "•".repeat(n) + "·".repeat(5 - n) : "";
 const knobDefs = (S, id) => S.deps.NG.paramsOf(id).filter((d) => !d.text);
 export function visible(S) {
   const g = S.groups[S.gi], q = S.query.trim().toLowerCase();
   if (S.knob) return knobDefs(S, S.knob.id);
   if (g === SETTINGS) return settingRows(S);
   if (g === TEACH) return teachRows(S);
-  if (g === THEMES) return S.themeRows;
+  if (g === THEMES) return THEME_FILTERS.concat(themeScenes(S));
   const none = g !== VOICES && (!q || "no sound none off silent".includes(q)) ? [NONE] : [];
   return none.concat(S.items.filter((i) => (g === "All" ? i.kind !== "voice" : i.group === g) && (!q || i.name.toLowerCase().includes(q) || i.group.toLowerCase().includes(q))));
 }
@@ -249,13 +285,16 @@ export function handleKey(S, str, key, io) {
       return;
     }
   }
-  // the Themes shelf applies at once, apart from the sounds: Enter or Space on a row, or its number
+  // the Themes shelf applies at once, apart from the sounds. -/+ (or Enter) on Look, Type or Busy changes that filter
+  // and writes it; Enter or Space on a scene, or its number in the filtered list, applies the scene.
   if (S.groups[S.gi] === THEMES) {
     const enter = name === "return" || name === "enter" || name === "space";
-    const pick = enter ? item : /^[1-9]$/.test(str || "") ? S.themeRows[Number(str) - 1] : null;
-    if (pick) {
+    const step = str === "-" || str === "_" ? -1 : str === "+" || str === "=" || enter ? 1 : 0;
+    if (item && item.kind === "themefilter" && step) { changeThemeFilter(S, item, step); clamp(S); return; }
+    const pick = enter ? item : /^[1-9]$/.test(str || "") ? themeScenes(S)[Number(str) - 1] : null;
+    if (pick && pick.kind === "theme") {
       S.theme = S.deps.setTheme(pick.id);
-      S.sel = S.themeRows.indexOf(pick);
+      S.sel = list.indexOf(pick);
       S.msg = pick.id === "off" ? "Themes off. Open desktop chats go back to the app's own look now." : `${pick.name}. Open desktop chats switch now.`;
       clamp(S); return;
     }
@@ -399,6 +438,18 @@ function changeSetting(S, row, d, io) {
     S.msg = S.allQuiet ? "Everything quiet, right now: no speech, no sound effects." : "Speech and sound effects are back.";
   }
 }
+// -/+ on a Themes filter row (d is -1 or 1): the next choice round the list, written to the settings file at once
+function changeThemeFilter(S, row, d) {
+  const V = S.themeView, choices = themeChoices(S, row.id), k = choices.indexOf(V[row.id]);
+  V[row.id] = choices[(k + d + choices.length) % choices.length];
+  let kept = "";
+  try { if (S.deps.setThemeSettings) S.deps.setThemeSettings({ [row.id]: V[row.id] }); }
+  catch (err) { kept = ` Not saved: ${String(err.message || err).split("\n")[0]}`; }
+  const listed = themeScenes(S).filter((t) => t.id !== "off").length, hidden = S.theme !== "off" && !themeScenes(S).some((t) => t.id === S.theme);
+  const what = row.id === "look" ? (V.look === "system" ? "Look: system. Chats follow the computer's light or dark." : `Look: ${V.look}. A scene that can show either shows ${V.look} now.`)
+    : row.id === "type" ? `Type: ${V.type || "all"}.` : `Busy: ${V.busy || "any"}.`;
+  S.msg = `${what} ${listed} scene${listed === 1 ? "" : "s"} listed.${hidden ? " The scene on show is not among them." : ""}${kept}`;
+}
 // -/+ on a knob in the knob panel: numbers step, choices cycle; a synth on an event takes the change
 function turnKnob(S, def, d, io, synth) {
   const NG = S.deps.NG, id = S.knob.id, cur = NG.resolve(id, S.knobs[id] || {});
@@ -447,7 +498,7 @@ export function renderFrame(S, cols, rows) {
   L.push(E.dim + "─".repeat(cols) + E.reset);
 
   // shelves
-  const tokens = S.groups.map((g, k) => ({ text: ` ${g}${g === "All" ? "" : g === SYNTH ? ` ${NG.SOUNDS.length}` : g === VOICES ? ` ${S.items.filter((i) => i.kind === "voice").length}` : g === THEMES ? ` ${S.themeRows.length}` : g === SETTINGS || g === TEACH ? "" : ` ${(S.lib.groups.find((x) => x.label === g) || { count: 0 }).count}`} `, k }));
+  const tokens = S.groups.map((g, k) => ({ text: ` ${g}${g === "All" ? "" : g === SYNTH ? ` ${NG.SOUNDS.length}` : g === VOICES ? ` ${S.items.filter((i) => i.kind === "voice").length}` : g === THEMES ? ` ${themeScenes(S).length}` : g === SETTINGS || g === TEACH ? "" : ` ${(S.lib.groups.find((x) => x.label === g) || { count: 0 }).count}`} `, k }));
   const search = S.searching || S.query ? `  /${S.query}${S.searching ? "▏" : ""}` : "";
   const room = cols - search.length - 4;
   let a = S.gi, b = S.gi, width = tokens[S.gi].text.length;
@@ -465,7 +516,7 @@ export function renderFrame(S, cols, rows) {
   L.push(shelf);
 
   // the list
-  const showGroup = S.groups[S.gi] === "All" || !!S.query;
+  const showGroup = S.groups[S.gi] === "All" || !!S.query, scenes = S.groups[S.gi] === THEMES ? themeScenes(S) : [];
   for (let r = 0; r < S.listRows; r++) {
     const i = list[S.top + r];
     if (!i) { L.push(r === 0 && !list.length ? E.dim + "   No sounds match. Esc clears the filter." + E.reset : ""); continue; }
@@ -481,9 +532,17 @@ export function renderFrame(S, cols, rows) {
       L.push(sel ? E.bgAmber + E.ink + E.bold + fit(row, cols) + E.reset : (changed ? E.amber : "") + row + E.reset);
       continue;
     }
+    if (i.kind === "themefilter") {
+      const sel = S.top + r === S.sel, [value, changed] = themeFilterText(S, i);
+      const row = `${sel ? "› " : "  "}  ${fit(i.name, 6)}${fit(value, cols - 13)}${changed ? " •" : "  "}`;
+      L.push(sel ? E.bgAmber + E.ink + E.bold + fit(row, cols) + E.reset : (changed ? E.amber : "") + row + E.reset);
+      continue;
+    }
     if (i.kind === "theme") {
-      const sel = S.top + r === S.sel, cur = S.theme === i.id, n = S.themeRows.indexOf(i) + 1;
-      const row = `${sel ? "› " : "  "}${n < 10 ? n : " "} ${fit((cur ? "● " : "  ") + i.name, 26)} ${fit(i.blurb, Math.max(10, cols - 33))}`;
+      // the number keys count the listed scenes; the five dots are how busy a scene is
+      const sel = S.top + r === S.sel, cur = S.theme === i.id, n = scenes.indexOf(i) + 1;
+      const nameW = Math.max(14, Math.min(32, Math.floor((cols - 12) / 2)));
+      const row = `${sel ? "› " : "  "}${n && n < 10 ? n : " "} ${fit((cur ? "● " : "  ") + i.name, nameW)} ${fit(busyDots(i.busy), 5)} ${fit(i.blurb, cols - 12 - nameW)}`;
       L.push(sel ? E.bgAmber + E.ink + E.bold + fit(row, cols) + E.reset : (cur ? E.amber : "") + row + E.reset);
       continue;
     }
@@ -513,10 +572,12 @@ export function renderFrame(S, cols, rows) {
   let detail = "";
   if (item && S.knob) detail = `${item.label}${item.options ? ": " + item.options.map((o) => o[1]).join(" / ") : ` from ${item.min} to ${item.max}`}`;
   else if (item && item.kind === "synth") detail = `${item.blurb}  (t: knobs)`;
+  else if (item && item.kind === "themefilter") { const n = scenes.filter((t) => t.id !== "off").length; detail = `${n} of ${S.themeRows.filter((t) => t.id !== "off").length} scenes listed: ${item.blurb}`; }
+  else if (item && item.kind === "theme" && item.busy) detail = `${item.blurb}  ·  busy ${item.busy} of 5, shows in ${(item.looks || ["light", "dark"]).join(" and ")}`;
   else if (item) detail = item.kind === "teach" || item.kind === "setting" ? item.blurb : item.kind === "none" ? item.blurb : item.kind === "clip" ? `${item.file}  ${spark(item.peaks)}` : item.kind === "voice" ? `${modelName(S)} model  ${S.lines.map((l, k) => k === S.sample ? `[${k + 1} ${l.label}]` : `${k + 1} ${l.label}`).join("  ")}  ·  ${item.id}, ${item.blurb}` : `${item.blurb}`;
   L.push(E.dim + " " + fit(detail, cols - 1) + E.reset);
   L.push(" " + fit(S.msg || "", cols - 1));
-  const keys = S.editing ? "type the word   ⏎ keep   esc cancel" : S.searching ? "type to filter   ⏎ keep   esc clear" : S.groups[S.gi] === TEACH ? "↑↓ move  ⏎ change word  r record  space play it back  i teach it  R reset  q quit" : S.knob ? "↑↓ knob  -/+ change  ⏎ hear it  esc done  i install  q quit" : S.groups[S.gi] === SETTINGS ? "↑↓ move  -/+ change  ⏎ hear it / switch  i keep changes  r reset  q quit" : S.groups[S.gi] === THEMES ? "↑↓ move  ⏎ use this theme  1-9 pick by number  ←→ shelf  q quit" : S.groups[S.gi] === VOICES ? `↑↓ move  ⏎ hear  1-${S.lines.length} line  a all  o original/tuned  i use it  b books  r reset  q quit` : "↑↓ move  ←→ shelf  / find  ⏎ play  1-4 put on event  p theme  i install  r reset  m mute  q quit";
+  const keys = S.editing ? "type the word   ⏎ keep   esc cancel" : S.searching ? "type to filter   ⏎ keep   esc clear" : S.groups[S.gi] === TEACH ? "↑↓ move  ⏎ change word  r record  space play it back  i teach it  R reset  q quit" : S.knob ? "↑↓ knob  -/+ change  ⏎ hear it  esc done  i install  q quit" : S.groups[S.gi] === SETTINGS ? "↑↓ move  -/+ change  ⏎ hear it / switch  i keep changes  r reset  q quit" : S.groups[S.gi] === THEMES ? (item && item.kind === "themefilter" ? "↑↓ move  -/+ change the filter  1-9 pick a listed scene  ←→ shelf  q quit" : "↑↓ move  ⏎ use this theme  1-9 pick by number  -/+ on Look, Type, Busy  ←→ shelf  q quit") : S.groups[S.gi] === VOICES ? `↑↓ move  ⏎ hear  1-${S.lines.length} line  a all  o original/tuned  i use it  b books  r reset  q quit` : "↑↓ move  ←→ shelf  / find  ⏎ play  1-4 put on event  p theme  i install  r reset  m mute  q quit";
   L.push(E.dim + " " + fit(keys, cols - 1) + E.reset);
   return L.slice(0, rows);
 }
@@ -532,6 +593,15 @@ function settingText(S, row) {
   if (row.id === "speech") return [row.name, c.speech === "always" ? "in every session" : "only where /speak on was run", c.speech !== b.speech];
   if (row.id === "effects") return [row.name, S.muted ? "muted" : "on", false];
   return [row.name, S.allQuiet ? "quiet (no speech, no sounds)" : "normal", false];
+}
+// a Themes filter row's value: its choices with the chosen one in brackets (Type starts one before the chosen one,
+// since there are more than fit), and whether it narrows the list
+function themeFilterText(S, row) {
+  const V = S.themeView, choices = themeChoices(S, row.id), k = choices.indexOf(V[row.id]);
+  const label = (c) => row.id === "type" ? c || "all" : row.id === "busy" ? (c ? String(c) : "any") : c;
+  const from = row.id === "type" ? Math.max(0, k - 1) : 0;
+  const shown = choices.slice(from).map((c, j) => from + j === k ? `[${label(c)}]` : label(c)).join("  ");
+  return [(from ? "… " : "") + shown, V[row.id] !== choices[0]];
 }
 function teachText(S, row) {
   const T = S.teach;

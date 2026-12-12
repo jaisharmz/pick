@@ -1,10 +1,10 @@
 // Drive the terminal soundboard without a terminal: scan a fake clips folder, press keys,
 // check what each event holds, and print frames. node tools/board-test.mjs <scratch dir>
 import { createRequire } from "node:module";
-import { mkdirSync, writeFileSync, rmSync } from "node:fs";
+import { mkdirSync, writeFileSync, rmSync, readFileSync, readdirSync } from "node:fs";
 import { join } from "node:path";
 import { spawnSync } from "node:child_process";
-import { scanClips, createState, handleKey, renderFrame, visible, dirty, settingsCommands, guardSettings } from "../board.mjs";
+import { scanClips, createState, handleKey, renderFrame, visible, dirty, settingsCommands, guardSettings, readThemeSettings, writeThemeSettings, themeShows } from "../board.mjs";
 const require = createRequire(import.meta.url);
 const NG = require("../engine.js");
 const dir = join(process.argv[2], "clips");
@@ -247,15 +247,84 @@ const TH = createState(Object.assign({}, deps, { readThemes: () => JSON.parse(JS
 check(TH.groups.indexOf("Themes") === TH.groups.indexOf("Settings") - 1, "with a catalog, a Themes shelf sits just before Settings");
 check(!createState(deps, lib).groups.includes("Themes"), "without one there is no Themes shelf");
 TH.gi = TH.groups.indexOf("Themes");
-check(visible(TH).map((i) => i.id).join(",") === "friends,cabin,off", "it lists the catalog's scenes and off, in order");
+check(visible(TH).map((i) => i.id).join(",") === "look,type,busy,friends,cabin,off", "it lists Look, Type and Busy, then the catalog's scenes and off, in order");
+TH.sel = 3; // the first scene, below the three filter rows
 const slotsBefore = JSON.stringify(TH.slots);
 handleKey(TH, "j", { name: "j" }, io); handleKey(TH, "\r", { name: "return" }, io);
 check(themeWrites.join() === "cabin" && TH.theme === "cabin" && /Cabin/.test(TH.msg), `Enter applies the highlighted theme at once: "${TH.msg}"`);
 handleKey(TH, "3", { name: "3" }, io);
-check(themeWrites.join() === "cabin,off" && TH.sel === 2, "a number picks that row");
+check(themeWrites.join() === "cabin,off" && visible(TH)[TH.sel].id === "off", "a number picks that row");
 handleKey(TH, "4", { name: "4" }, io);
 check(JSON.stringify(TH.slots) === slotsBefore && themeWrites.length === 2 && !dirty(TH), "number keys never put a theme on a sound event, and themes never need i");
 const frame = renderFrame(TH, 100, 26).map(strip);
 check(frame.some((l) => /● Off/.test(l)) && frame.some((l) => /Themes 3/.test(l)), "the frame marks the current theme and counts the shelf");
+// Look, Type and Busy: each change goes into the themes mod's settings file at once, keeping its other keys, and narrows the list
+const setFile = join(process.argv[2], ".themes-settings.json");
+const others = { teams: { football: { home: "SF", away: "KC" } }, live: { basketball: "GS" }, kalshi: { event: "KXNBAGAME-26DEC11GSLAL", format: "chart" }, later: 1 };
+writeFileSync(setFile, JSON.stringify(Object.assign({ look: "system", type: "", busy: 0 }, others)));
+const scene = (id, theme, busy, looks) => ({ id, name: `${theme}: ${id}`, theme, busy, looks, blurb: id });
+const catalog2 = { rows: [scene("friends", "Snow pines", 2, ["light", "dark"]), scene("classic", "Snow pines", 1, ["light", "dark"]), scene("life-night", "Automata", 4, ["dark"]),
+  scene("life-paper", "Automata", 4, ["light"]), scene("life-still", "Automata", 1, ["dark"]), scene("basketball", "Sports", 5, ["light"]), { id: "off", name: "Off", blurb: "the app's own look" }], current: "friends" };
+let choiceWrites = [];
+const fdeps = (file, extra) => Object.assign({}, deps, { readThemes: () => JSON.parse(JSON.stringify(catalog2)), setTheme: (id) => { choiceWrites.push(id); return id; },
+  readThemeSettings: () => readThemeSettings(file), setThemeSettings: (patch) => writeThemeSettings(file, patch) }, extra || {});
+const listed = (X) => visible(X).filter((i) => i.kind === "theme").map((i) => i.id).join(",");
+const onDisk = () => JSON.parse(readFileSync(setFile, "utf8"));
+const keptOthers = () => { const d = onDisk(); return Object.keys(others).every((k) => JSON.stringify(d[k]) === JSON.stringify(others[k])); };
+const F = createState(fdeps(setFile), lib); F.gi = F.groups.indexOf("Themes"); F.sel = 0;
+check(visible(F).slice(0, 3).map((i) => i.id).join() === "look,type,busy" && listed(F) === "friends,classic,life-night,life-paper,life-still,basketball,off", "Look, Type and Busy head the shelf, and at system, all and any every scene is listed");
+check(F.themeTypes.join() === "Snow pines,Automata,Sports", "Type's choices are each theme once, in catalog order");
+handleKey(F, "+", { name: "+" }, io);
+check(onDisk().look === "light" && keptOthers() && listed(F) === "friends,classic,life-paper,basketball,off" && /shows light now/.test(F.msg), `+ on Look writes light, keeps the other keys, and lists only scenes that can show light: "${F.msg}"`);
+handleKey(F, "+", { name: "+" }, io);
+check(onDisk().look === "dark" && keptOthers() && listed(F) === "friends,classic,life-night,life-still,off", "+ again is dark");
+handleKey(F, "+", { name: "+" }, io);
+check(onDisk().look === "system" && listed(F).split(",").length === 7, "+ past dark goes round to system, which lists every scene");
+handleKey(F, "-", { name: "-" }, io);
+check(onDisk().look === "dark", "- from system goes round to dark");
+F.sel = 1; handleKey(F, "+", { name: "+" }, io); handleKey(F, "+", { name: "+" }, io);
+check(onDisk().type === "Automata" && onDisk().look === "dark" && keptOthers() && listed(F) === "life-night,life-still,off", "Type steps to Automata, written beside the look, and the two filters stack");
+F.sel = 2; for (let k = 0; k < 4; k++) handleKey(F, "+", { name: "+" }, io);
+check(onDisk().busy === 4 && keptOthers() && listed(F) === "life-night,off", "Busy 4 leaves the dark Automata scene at that level, and Off is always listed");
+handleKey(F, "\r", { name: "return" }, io);
+check(onDisk().busy === 5 && listed(F) === "off" && choiceWrites.length === 0 && / 0 scenes listed/.test(F.msg) && /not among them/.test(F.msg), `Enter on a filter row steps it and never applies a scene: "${F.msg}"`);
+handleKey(F, "-", { name: "-" }, io);
+F.sel = 1; handleKey(F, "-", { name: "-" }, io); handleKey(F, "-", { name: "-" }, io);
+check(onDisk().type === "" && keptOthers() && listed(F) === "life-night,off", "- on Type goes back round to all, written as an empty string");
+const fileBefore = readFileSync(setFile, "utf8"), viewBefore = JSON.stringify(F.themeView);
+F.sel = 3; handleKey(F, "+", { name: "+" }, io); handleKey(F, "-", { name: "-" }, io);
+check(readFileSync(setFile, "utf8") === fileBefore && JSON.stringify(F.themeView) === viewBefore, "- and + on a scene row change no filter and write nothing");
+const slotsF = JSON.stringify(F.slots);
+handleKey(F, "1", { name: "1" }, io);
+check(choiceWrites.join() === "life-night" && F.theme === "life-night" && visible(F)[F.sel].id === "life-night", "1 applies the first listed scene, counted below the filter rows, and writes the choice");
+handleKey(F, "2", { name: "2" }, io); handleKey(F, "3", { name: "3" }, io); handleKey(F, "4", { name: "4" }, io);
+check(choiceWrites.join() === "life-night,off" && JSON.stringify(F.slots) === slotsF && !dirty(F), "2 is Off in this list, 3 and 4 are past it, and no number touches a sound event");
+F.sel = visible(F).findIndex((i) => i.id === "life-night"); handleKey(F, "\r", { name: "return" }, io);
+check(choiceWrites.join() === "life-night,off,life-night" && F.theme === "life-night", "Enter on a filtered scene applies it");
+const ff = renderFrame(F, 100, 26).map(strip);
+check(ff.some((l) => /Look\s+system  light  \[dark\]\s+•$/.test(l)) && ff.some((l) => /Type\s+\[all\]  Snow pines  Automata  Sports\s+$/.test(l)) && ff.some((l) => /Busy\s+any  1  2  3  \[4\]  5\s+•$/.test(l)),
+  "the filter rows show their choices with the chosen one in brackets, and mark the ones that narrow the list");
+check(ff.some((l) => /1 ● Automata: life-night\s+••••· life-night/.test(l)) && ff.some((l) => /Themes 2/.test(l)) && ff.every((l) => l.length <= 100) && renderFrame(F, 60, 18).map(strip).every((l) => l.length <= 60),
+  "a scene row keeps its ● and shows its busy level as dots; the shelf counts what is listed; frames fit 100 and 60 columns");
+// the settings file as the board finds it: set, unknown values, broken, missing, unwritable
+writeFileSync(setFile, JSON.stringify(Object.assign({ look: "light", type: "Automata", busy: 4 }, others)));
+const F2 = createState(fdeps(setFile), lib); F2.gi = F2.groups.indexOf("Themes");
+check(listed(F2) === "life-paper,off", "the board opens on the look, type and busy the settings file holds");
+writeFileSync(setFile, JSON.stringify({ look: "sepia", type: "Nope", busy: 9 }));
+check(JSON.stringify(createState(fdeps(setFile), lib).themeView) === JSON.stringify({ look: "system", type: "", busy: 0 }), "values the mod would not know open as system, all and any");
+writeFileSync(setFile, "{ not json");
+const F4 = createState(fdeps(setFile), lib); F4.gi = F4.groups.indexOf("Themes"); F4.sel = 0;
+check(F4.themeView.look === "system" && listed(F4).split(",").length === 7, "a broken settings file opens as the defaults");
+handleKey(F4, "+", { name: "+" }, io);
+check(JSON.stringify(onDisk()) === JSON.stringify({ look: "light" }), "and the first change writes a whole file again");
+const missing = join(process.argv[2], "missing-themes-settings.json"); rmSync(missing, { force: true });
+const F5 = createState(fdeps(missing), lib); F5.gi = F5.groups.indexOf("Themes"); F5.sel = 2;
+handleKey(F5, "-", { name: "-" }, io);
+check(F5.themeView.busy === 5 && readThemeSettings(missing).busy === 5, "a missing settings file is made by the first change (- on Busy goes round to 5)");
+check(readdirSync(process.argv[2]).every((f) => !f.endsWith(".tmp")), "writes leave no temporary file behind");
+const F6 = createState(fdeps(missing, { setThemeSettings: () => { throw new Error("EACCES: permission denied"); } }), lib); F6.gi = F6.groups.indexOf("Themes"); F6.sel = 0;
+handleKey(F6, "+", { name: "+" }, io);
+check(F6.themeView.look === "light" && /Not saved: EACCES/.test(F6.msg), `a write that fails still filters, and says it was not saved: "${F6.msg}"`);
+check(themeShows({ id: "x", theme: "T", busy: 2 }, { look: "dark", type: "", busy: 0 }) && themeShows({ id: "x", theme: "T", busy: 2 }, { look: "light", type: "T", busy: 2 }), "a scene with no looks of its own shows in light and dark, as the mod's build says");
 
 process.exit(fails ? 1 : 0);

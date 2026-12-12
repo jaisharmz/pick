@@ -24,11 +24,13 @@ const BOARD_FILE = join(SOUND_DIR, "board.json"); // what the terminal soundboar
 const INSTALLED_FILE = join(SOUND_DIR, "installed.json"); // the spec of the live install, for other tools
 const THEME_FILE = join(SOUND_DIR, "theme"); // its theme code, present only when a code can say it
 const CLIPS_DIR = process.env.FNAF_CLIPS_DIR || join(homedir(), "Music", "fnaf-clips");
-// The Claude app's themes (the themes mod in ~/Documents/claude-mods): its built catalog lists the scenes, and the
-// choice is one line every open session checks once a second. pick's Themes shelf reads the one and writes the other.
+// The Claude app's themes (the themes mod in ~/Documents/claude-mods): its built catalog lists the scenes, the
+// choice is one line every open session checks once a second, and the settings file holds the look, type and busy
+// filters with the mod's other options. pick's Themes shelf reads the catalog and writes the other two.
 const MODS_DIR = process.env.CLAUDE_MODS_DIR || join(HOME, "Documents", "claude-mods");
 const THEME_CATALOG = join(MODS_DIR, "themes", "catalog.json");
 const THEME_CHOICE = join(MODS_DIR, ".themes-choice");
+const THEME_SETTINGS = join(MODS_DIR, ".themes-settings.json");
 const AUDIO_EXT = new Set([".wav", ".m4a", ".mp3", ".aif", ".aiff", ".caf", ".aac"]);
 
 const USAGE = `pick: sounds, voices and themes for Claude Code
@@ -508,13 +510,16 @@ function readThemes() {
   } catch { return null; } // no themes mod here, or not built yet (node src/build.mjs in it)
 }
 function setTheme(id) { writeFileSync(THEME_CHOICE, `${id}\n`); return id; }
+// look, type and busy go in the settings file at once, keeping its other keys (board.mjs reads and merges it)
+function readThemeSettings() { return BOARD.readThemeSettings(THEME_SETTINGS); }
+function setThemeSettings(patch) { return BOARD.writeThemeSettings(THEME_SETTINGS, patch); }
 
 async function cmdPick(args) {
   if (!process.stdin.isTTY || !process.stdout.isTTY) fail("pick needs an interactive terminal. Run it in Terminal, not through a pipe.");
   await BOARD.runBoard({
     NG, clipsDir: args.clips || CLIPS_DIR, soundDir: SOUND_DIR, muteFile: MUTE_FILE, project: args.project, quiet: args.quiet,
     loadBoard, loadStart, saveBoard, installSpec, renderTo, readVoices, setVoice, voiceSample, prepareVoices, voiceLines, readBookVoice, setBookVoice,
-    readSpeak, speakRun, eventGain, slotFile, recordTake, teach, readThemes, setTheme,
+    readSpeak, speakRun, eventGain, slotFile, recordTake, teach, readThemes, setTheme, readThemeSettings, setThemeSettings,
   });
 }
 
