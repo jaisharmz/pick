@@ -4,7 +4,7 @@ import { createRequire } from "node:module";
 import { mkdirSync, writeFileSync, rmSync, readFileSync, readdirSync } from "node:fs";
 import { join } from "node:path";
 import { spawnSync } from "node:child_process";
-import { scanClips, createState, handleKey, renderFrame, visible, dirty, settingsCommands, guardSettings, readThemeSettings, writeThemeSetting, themeShows } from "../board.mjs";
+import { scanClips, createState, handleKey, renderFrame, visible, dirty, settingsCommands, guardSettings, readThemeSettings, writeThemeSetting, themeShows, themeColumns } from "../board.mjs";
 const require = createRequire(import.meta.url);
 const NG = require("../engine.js");
 const dir = join(process.argv[2], "clips");
@@ -247,8 +247,8 @@ const TH = createState(Object.assign({}, deps, { readThemes: () => JSON.parse(JS
 check(TH.groups.indexOf("Themes") === TH.groups.indexOf("Settings") - 1, "with a catalog, a Themes shelf sits just before Settings");
 check(!createState(deps, lib).groups.includes("Themes"), "without one there is no Themes shelf");
 TH.gi = TH.groups.indexOf("Themes"); TH.sel = 0;
-handleKey(TH, "\r", { name: "return" }, io); handleKey(TH, "\r", { name: "return" }, io); // system, then All types: this catalog has no types, so no settings step
-check(visible(TH).map((i) => i.id).join(",") === "friends,cabin,off", "it lists the catalog's scenes and off, in order");
+for (let k = 0; k < 3; k++) handleKey(TH, undefined, { name: "right" }, io); // Appearance, Type, Options, then the Scene column
+check(visible(TH).map((i) => i.key).join(",") === "friends,cabin,off,random", "it lists the catalog's scenes, off and random, in order");
 const slotsBefore = JSON.stringify(TH.slots);
 handleKey(TH, "j", { name: "j" }, io); handleKey(TH, "\r", { name: "return" }, io);
 check(themeWrites.join() === "cabin" && TH.theme === "cabin" && /Cabin/.test(TH.msg), `Enter applies the highlighted theme at once: "${TH.msg}"`);
@@ -257,129 +257,162 @@ check(themeWrites.join() === "cabin,off" && TH.sel === 2, "a number picks that r
 handleKey(TH, "4", { name: "4" }, io);
 check(JSON.stringify(TH.slots) === slotsBefore && themeWrites.length === 2 && !dirty(TH), "number keys never put a theme on a sound event, and themes never need i");
 const frame = renderFrame(TH, 100, 26).map(strip);
-check(frame.some((l) => /● Off/.test(l)) && frame.some((l) => /Themes 3/.test(l)), "the frame marks the current theme and counts the shelf");
-// The steps: appearance, type (with busy), the type's own settings when it has any, then the scene. Each choice goes
-// into the themes mod's settings file at once, keeping its other keys. The type names are made up: the board reads
-// them from the catalog, and the settings step follows the scenes (each sport, the Kalshi scene), not the name.
+check(frame.some((l) => /●\d? ?Off/.test(l)) && frame.some((l) => /Themes 3/.test(l)), "the frame marks the current theme and counts the shelf");
+// The columns: Appearance | Type | Options | what the highlighted option holds, side by side. ↑↓ change the focused
+// column's choice and it is written at once; ←→ move between columns. The type names are made up: the board reads them
+// from the catalog, and the sports options follow the scenes' ids (football, soccer...), not the type's name.
 const setFile = join(process.argv[2], ".themes-settings.json");
 writeFileSync(setFile, JSON.stringify({ look: "system", type: "", busy: 0, teams: { football: { home: "SF", away: "KC" }, soccer: { league: "eng.1" } }, kalshi: { event: "E1", market: "M1" }, later: 1 }));
 const scene = (id, theme, busy, looks) => ({ id, name: `${theme}: ${id}`, theme, busy, looks, blurb: id });
 const catalog2 = { rows: [scene("friends", "Snow pines", 2, ["light", "dark"]), scene("classic", "Snow pines", 1, ["light", "dark"]), scene("life-night", "Automata", 4, ["dark"]),
-  scene("life-paper", "Automata", 4, ["light"]), scene("life-still", "Automata", 1, ["dark"]), scene("football", "Ballgames", 5, ["dark"]), scene("soccer", "Ballgames", 5, ["dark"]),
-  scene("basketball", "Ballgames", 5, ["light"]), scene("sky-constellations", "Sky", 1, ["light", "dark"]), scene("kalshi", "Markets", 2, ["light", "dark"]), { id: "off", name: "Off", blurb: "the app's own look" }], current: "friends" };
-const TEAMS = { football: [{ abbr: "DAL", name: "Dallas Cowboys" }, { abbr: "KC", name: "Kansas City Chiefs" }, { abbr: "SF", name: "San Francisco 49ers" }], soccer: [{ abbr: "ARS", name: "Arsenal" }, { abbr: "CHE", name: "Chelsea" }] };
+  scene("life-paper", "Automata", 4, ["light"]), scene("life-still", "Automata", 1, ["dark"]), scene("football", "Ballgames", 5, ["dark"]), scene("football-classic", "Ballgames", 4, ["dark"]),
+  scene("soccer", "Ballgames", 5, ["dark"]), scene("basketball", "Ballgames", 5, ["light"]), scene("sky-constellations", "Sky", 1, ["light", "dark"]), scene("kalshi", "Markets", 2, ["light", "dark"]),
+  { id: "off", name: "Off", blurb: "the app's own look" }], current: "friends" };
+const team = (abbr, name) => ({ abbr, name });
+const TEAMS = {
+  "football/nfl": { teams: [team("BUF", "Buffalo Bills"), team("DAL", "Dallas Cowboys"), team("KC", "Kansas City Chiefs"), team("SF", "San Francisco 49ers")],
+    groups: [{ abbr: "AFC", name: "American Football Conference", children: [{ name: "AFC East", teams: ["BUF"] }, { name: "AFC West", teams: ["KC"] }] },
+      { abbr: "NFC", name: "National Football Conference", children: [{ name: "NFC East", teams: ["DAL"] }, { name: "NFC West", teams: ["SF"] }] }] },
+  "soccer/eng.1": { teams: [team("ARS", "Arsenal"), team("CHE", "Chelsea")], groups: [] },
+  "soccer/esp.1": { teams: [team("BAR", "Barcelona"), team("RMA", "Real Madrid")], groups: [] },
+};
 let choiceWrites = [], teamAsks = [];
-const fio = Object.assign({}, io, { loadTeams: (sport, lg, done) => { teamAsks.push(`${sport}/${lg}`); done(TEAMS[sport] || null); } });
-const fdeps = (file, extra) => Object.assign({}, deps, { readThemes: () => JSON.parse(JSON.stringify(catalog2)), setTheme: (id) => { choiceWrites.push(id); return id; },
+const fio = Object.assign({}, io, { loadTeams: (sport, lg, done) => { teamAsks.push(`${sport}/${lg}`); done(TEAMS[`${sport}/${lg}`] || null); } });
+const fdeps = (file, extra) => Object.assign({}, deps, { readThemes: () => JSON.parse(JSON.stringify(catalog2)), setTheme: (id) => { choiceWrites.push(id); return id; }, random: () => 0,
   readThemeSettings: () => readThemeSettings(file), setThemeSetting: (keys, value) => writeThemeSetting(file, keys, value) }, extra || {});
-const ids = (X) => visible(X).map((i) => i.id).join(",");
 const onDisk = () => JSON.parse(readFileSync(setFile, "utf8"));
 const press = (X, str, name) => handleKey(X, str, { name: name || str }, fio);
-const lines = (X, c) => renderFrame(X, c || 100, 30).map(strip);
-const crumb = (X) => lines(X)[8].trim(); // the line under the shelf names
-const F = createState(fdeps(setFile), lib); F.gi = F.groups.indexOf("Themes"); F.sel = 0;
+const arrow = (X, dir, n) => { for (let k = 0; k < (n || 1); k++) press(X, undefined, dir); };
+const columns = (X) => themeColumns(X);
+const titles = (X) => columns(X).map((c) => c.title).join(" | ");
+const focused = (X) => columns(X)[X.themeCol];
+const column = (X, key) => columns(X).find((c) => c.key === key);
+const listing = (X, key) => column(X, key).rows.map((r) => r.note && /^\d+$/.test(r.note) ? `${r.label} ${r.note}` : r.label).join(", ");
+const marked = (X, key) => { const c = column(X, key); return c.rows.filter((r) => r.cur).map((r) => r.key).join(); };
+const lines = (X, c) => renderFrame(X, c || 150, 30).map(strip);
+const F = createState(fdeps(setFile), lib); F.gi = F.groups.indexOf("Themes");
 const slotsF = JSON.stringify(F.slots);
-check(ids(F) === "system,light,dark" && crumb(F) === "[appearance]", `step 1 is the appearance: "${crumb(F)}"`);
-check(lines(F).some((l) => /1 ● system\s+4 scenes/.test(l)) && lines(F).some((l) => /2   light\s+6 scenes/.test(l)) && lines(F).some((l) => /3   dark\s+8 scenes/.test(l)), "each appearance counts the scenes it lists, and ● marks the saved one");
-const SY = createState(fdeps(setFile), lib); SY.gi = SY.groups.indexOf("Themes"); SY.sel = 0; handleKey(SY, "\r", { name: "return" }, fio);
-check(visible(SY).filter((i) => i.kind === "themetype").map((i) => `${i.name} ${i.scenes.length}`).join(", ") === "All types 4, Snow pines 2, Sky 1, Markets 1",
-  "system lists only the scenes that follow the computer themselves: no one-way Automata or sports, and their types do not appear");
-press(F, "3");
-check(onDisk().look === "dark" && onDisk().later === 1 && onDisk().kalshi.market === "M1" && F.themeStep === "type" && crumb(F) === "dark  ›  [type]", `3 picks dark, writes it with the other keys kept, and goes on to the type: "${crumb(F)}"`);
-check(F.themeTypes.join() === "Snow pines,Automata,Ballgames,Sky,Markets", "the types come from the catalog, once each, in its order");
-const typeRows = () => visible(F).filter((i) => i.kind === "themetype").map((i) => `${i.name} ${i.scenes.length}`).join(", ");
-check(visible(F)[0].id === "busy" && typeRows() === "All types 8, Snow pines 2, Automata 2, Ballgames 2, Sky 1, Markets 1" && visible(F)[F.sel].name === "All types", `step 2 lists only types with dark scenes, each with a count, under the busy row: ${typeRows()}`);
-check(lines(F).some((l) => /4   Ballgames\s+2 scenes\s+football, soccer/.test(l)), "a type's row names its scenes");
-press(F, "k"); for (let k = 0; k < 4; k++) press(F, "+");
-check(onDisk().busy === 4 && typeRows() === "All types 1, Automata 1" && lines(F).some((l) => /Busy\s+any  1  2  3  \[4\]  5\s+•/.test(l)), `busy 4 is an exact level, written at once, and narrows the types: ${typeRows()}`);
-for (let k = 0; k < 4; k++) press(F, "-");
-check(onDisk().busy === 0 && typeRows().startsWith("All types 8"), "- goes back to any");
-press(F, "4");
-check(onDisk().type === "Ballgames" && F.themeStep === "spec" && ids(F) === "which,home,away,live" && teamAsks.join() === "football/nfl" && crumb(F) === "dark  ›  Ballgames  ›  [settings]",
-  `a type whose scenes have settings gets step 3, starting on football with ESPN's NFL teams: "${crumb(F)}"`);
-let sf = lines(F);
-check(sf.some((l) => /Sport\s+\[football\]  soccer/.test(l)) && sf.some((l) => /Home\s+‹ SF  San Francisco 49ers ›\s+•/.test(l)) && sf.some((l) => /Away\s+‹ KC  Kansas City Chiefs ›/.test(l)) && sf.some((l) => /Game\s+simulated/.test(l)),
-  "the settings rows show the sport, each side's team from the file, and a simulated game");
-F.sel = 1; press(F, "-");
-check(onDisk().teams.football.home === "KC" && onDisk().teams.football.away === "KC" && onDisk().teams.soccer.league === "eng.1" && /Home: KC \(Kansas City Chiefs\)/.test(F.msg), `- on Home steps to the team before and writes only that key: "${F.msg}"`);
-press(F, "+"); press(F, "+");
-check(!("home" in onDisk().teams.football) && onDisk().teams.football.away === "KC" && /scene's own/.test(F.msg), "past the last team is the scene's own, which takes the key out");
-press(F, "-");
-check(onDisk().teams.football.home === "SF", "and - comes back round to SF");
-F.sel = 3; press(F, "+");
-check(onDisk().live.football === "SF" && /follows SF's real game/.test(F.msg), `+ on Game follows the home team's real game: "${F.msg}"`);
-press(F, "+"); press(F, "+");
-check(!("football" in onDisk().live), "then the away team's, then simulated again, which takes the key out");
-F.sel = 0; press(F, "+");
-check(teamAsks.join() === "football/nfl,soccer/eng.1" && lines(F).some((l) => /Home\s+‹ scene's own ›/.test(l)), "+ on Sport switches to soccer, asks for the league the file names, and shows the scene's own teams");
-F.sel = 1; press(F, "+");
-check(onDisk().teams.soccer.home === "ARS" && onDisk().teams.soccer.league === "eng.1", "a soccer team goes in beside its league");
-press(F, "\r", "return");
-check(F.themeStep === "scene" && ids(F) === "football,soccer,off" && visible(F)[F.sel].id === "soccer" && crumb(F) === "dark  ›  Ballgames  ›  soccer ARS v away, simulated  ›  [scene]",
-  `Enter goes on to the scenes, on the sport just set, and the breadcrumb carries every choice: "${crumb(F)}"`);
-check(lines(F).some((l) => /1   Ballgames: football\s+••••• football/.test(l)) && lines(F).some((l) => /2   Ballgames: soccer/.test(l)), "scene rows keep their numbers and busy dots");
-press(F, "\r", "return");
-check(choiceWrites.join() === "soccer" && F.theme === "soccer" && lines(F).some((l) => /● Ballgames: soccer/.test(l)), "Enter applies the scene, writes the choice, and ● moves to it");
-press(F, undefined, "backspace");
-check(F.themeStep === "spec" && /\[settings\]$/.test(crumb(F)), "Backspace steps back to the settings");
-press(F, undefined, "left");
-check(F.themeStep === "type" && F.groups[F.gi] === "Themes", "left steps back too, to the type, and stays on the shelf");
-press(F, undefined, "backspace"); press(F, undefined, "backspace");
-check(F.themeStep === "look" && F.groups[F.gi] === "Themes" && /first step/.test(F.msg), "back to the appearance, where Backspace goes nowhere");
-press(F, undefined, "left");
-check(F.groups[F.gi] === "Synthesized", "left on the first step goes to the shelf before, as on every shelf");
-press(F, undefined, "right");
-check(F.groups[F.gi] === "Themes" && F.themeStep === "look" && visible(F)[F.sel].id === "dark", "coming back lands on the saved appearance");
-press(F, "\r", "return"); press(F, "5");
-check(onDisk().type === "Sky" && F.themeStep === "scene" && ids(F) === "sky-constellations,off" && crumb(F) === "dark  ›  Sky  ›  [scene]", `a type with no settings of its own skips step 3: "${crumb(F)}"`);
-press(F, undefined, "backspace");
-check(F.themeStep === "type", "and Backspace from its scenes goes straight back to the type");
-press(F, "6");
-check(F.themeStep === "spec" && ids(F) === "format" && /Market: M1/.test(lines(F, 120)[27]), "the Kalshi scene's type has one setting, its format, and shows the market the file holds");
-press(F, "+");
-check(onDisk().kalshi.format === "board" && onDisk().kalshi.market === "M1" && onDisk().kalshi.event === "E1", "+ sets the format to board and keeps the market");
-press(F, "7"); press(F, "1");
-check(F.themeStep === "spec" && choiceWrites.join() === "soccer" && /Enter goes on/.test(F.msg), "numbers on the settings step apply nothing");
-press(F, "\r", "return"); press(F, "1");
-check(choiceWrites.join() === "soccer,kalshi" && crumb(F) === "dark  ›  Markets  ›  kalshi as a board  ›  [scene]", `1 applies the first listed scene: "${crumb(F)}"`);
+check(titles(F) === "Appearance | Type | Options | Scene" && focused(F).key === "look" && visible(F)[F.sel].key === "system", `the shelf opens as four columns, on the saved appearance: ${titles(F)}`);
+check(lines(F)[8].includes("Appearance") && lines(F)[8].includes("Scene") && lines(F).some((l) => /System  4\s+│/.test(l)), "all four sit side by side in a wide terminal, under their titles");
+check(listing(F, "look") === "System 4, Light 6, Dark 9, Random", `system counts only the scenes that follow the computer themselves: ${listing(F, "look")}`);
+arrow(F, "down");
+check(onDisk().look === "light" && onDisk().later === 1 && listing(F, "type") === "Every type 6, Snow pines 2, Automata 1, Ballgames 1, Sky 1, Markets 1, Random", `↓ writes light at once, and the Type column follows: ${listing(F, "type")}`);
+arrow(F, "down");
+check(onDisk().look === "dark" && listing(F, "type") === "Every type 9, Snow pines 2, Automata 2, Ballgames 3, Sky 1, Markets 1, Random", "↓ again is dark");
+arrow(F, "down"); press(F, "\r", "return");
+check(onDisk().look === "system" && visible(F)[F.sel].key === "random" && /Random: System/.test(F.msg), `Enter on Random picks another appearance and writes it: "${F.msg}"`);
+arrow(F, "up");
+check(onDisk().look === "dark", "↑ from Random is back on a real choice, and writes it");
+arrow(F, "right");
+check(focused(F).key === "type" && visible(F)[F.sel].key === "", "→ moves to the Type column, on its current choice");
+arrow(F, "down", 3);
+check(onDisk().type === "Ballgames" && column(F, "opt").rows.map((r) => r.key).join() === "scene,busy,sport,home,away,game,shuffle", `↓ through the types writes each; Ballgames gets the sports options: ${column(F, "opt").rows.map((r) => r.key).join()}`);
+arrow(F, "right");
+check(focused(F).key === "opt" && column(F, "scene").rows.map((r) => r.key).join() === "football,football-classic,soccer,off,random", "the Scene column, right of Options, lists the type's scenes, Off and Random");
+arrow(F, "right"); arrow(F, "down"); press(F, "\r", "return");
+check(choiceWrites.join() === "football-classic" && marked(F, "scene") === "football-classic", "↓ then Enter applies a scene and ● moves to it");
+press(F, "3"); press(F, "4"); press(F, "5");
+check(choiceWrites.join() === "football-classic,soccer,off" && JSON.stringify(F.slots) === slotsF, "numbers apply the scene in that place, Random has none, and no number touches a sound event");
+press(F, "G"); press(F, "\r", "return");
+check(choiceWrites.join() === "football-classic,soccer,off,football" && /Random: Ballgames: football/.test(F.msg), `Enter on the scenes' Random applies one of them: "${F.msg}"`);
+check(lines(F).some((l) => /●\d? ?football  •••••  football/.test(l)), "scene rows carry ●, their busy dots and their blurb");
+arrow(F, "left"); arrow(F, "down");
+check(titles(F) === "Appearance | Type | Options | Busy" && listing(F, "busy") === "Any 3, ••••· 1, ••••• 2, Random", `↓ to Busy in Options swaps the last column for its levels: ${listing(F, "busy")}`);
+arrow(F, "right"); arrow(F, "down");
+check(onDisk().busy === 4 && listing(F, "type") === "Every type 2, Automata 1, Ballgames 1, Random", "↓ to a level writes it exactly, and the columns to the left count again");
+arrow(F, "up");
+check(onDisk().busy === 0, "↑ is any again");
+arrow(F, "left"); arrow(F, "down"); arrow(F, "right"); arrow(F, "down");
+const before = readFileSync(setFile, "utf8");
+check(column(F, "sport").rows.map((r) => r.key).join() === "football,soccer" && marked(F, "sport") === "soccer" && readFileSync(setFile, "utf8") === before, "the Sport column switches the options to soccer, writing nothing");
+arrow(F, "left");
+check(column(F, "opt").rows.map((r) => r.key).join() === "scene,busy,sport,league,home,away,game,shuffle", "soccer adds a League row");
+arrow(F, "down"); arrow(F, "right");
+check(focused(F).key === "country" && marked(F, "country") === "England" && listing(F, "country").startsWith("England, Spain, Germany") && titles(F).endsWith("Country | League"), `League opens by country, then the league: ${titles(F)}`);
+arrow(F, "down");
+check(listing(F, "league:Spain") === "LaLiga" && onDisk().teams.soccer.league === "eng.1", "↓ to Spain lists its league without choosing it");
+arrow(F, "right"); press(F, "\r", "return");
+check(onDisk().teams.soccer.league === "esp.1" && onDisk().teams.football.home === "SF", "Enter on LaLiga writes the league, keeping the other sports");
+arrow(F, "right");
+check(F.groups[F.gi] === "Settings", "→ on the last column moves on to the next shelf");
+arrow(F, "left");
+check(F.groups[F.gi] === "Themes" && focused(F).key === "league:Spain" && F.themeSel.country === "Spain",
+  "← from it comes back onto the last column, every column where it was");
+arrow(F, "left", 2); arrow(F, "down");
+check(teamAsks.join() === "soccer/esp.1" && listing(F, "home") === "Scene's own, Random, BAR  Barcelona, RMA  Real Madrid", `Home asks ESPN for LaLiga once and lists its teams after Scene's own and Random: ${listing(F, "home")}`);
+arrow(F, "right"); arrow(F, "down");
+check(onDisk().teams.soccer.home === "random" && onDisk().teams.soccer.league === "esp.1", "Random as a team writes \"random\", a fresh team at each game");
+arrow(F, "down");
+check(onDisk().teams.soccer.home === "BAR", "↓ to Barcelona writes BAR");
+press(F, "/"); for (const ch of "real") press(F, ch);
+check(focused(F).key === "home:find" && listing(F, "home:find") === "RMA  Real Madrid" && onDisk().teams.soccer.home === "BAR", "/ and some letters narrow the team column to what matches, writing nothing yet");
+press(F, "\r", "return"); press(F, "\r", "return");
+check(onDisk().teams.soccer.home === "RMA", "Enter keeps the filter, and Enter again picks Real Madrid");
+press(F, undefined, "escape");
+check(F.query === "" && focused(F).key === "home", "Esc clears it and the column is the league's list again");
+arrow(F, "left"); arrow(F, "up", 2); arrow(F, "right"); arrow(F, "up"); arrow(F, "left"); arrow(F, "down", 1);
+check(column(F, "opt").rows.map((r) => r.key).join() === "scene,busy,sport,home,away,game,shuffle" && titles(F) === "Appearance | Type | Options | Home | Division | Home",
+  `football's Home opens by conference and division where ESPN has them: ${titles(F)}`);
+check(marked(F, "home") === "NFC" && marked(F, "home:NFC") === "NFC West" && marked(F, "home:NFC/NFC West") === "SF", "each level starts on the one holding the team the file names (SF)");
+arrow(F, "right", 2); arrow(F, "up");
+check(listing(F, "home:NFC/NFC East") === "DAL  Dallas Cowboys" && onDisk().teams.football.home === "SF", "↑ to NFC East shows its teams without choosing one");
+arrow(F, "right"); press(F, "\r", "return");
+check(onDisk().teams.football.home === "DAL" && onDisk().teams.football.away === "KC", "Enter on Dallas writes DAL and keeps the away team");
+arrow(F, "left", 3); arrow(F, "down", 2); arrow(F, "right"); arrow(F, "down");
+check(listing(F, "game") === "Simulated, Follow DAL, Follow KC" && onDisk().live.football === "DAL", "Game follows a real game of either team");
+arrow(F, "up");
+check(!("football" in onDisk().live), "and Simulated takes the key out");
+arrow(F, "left"); arrow(F, "down"); arrow(F, "right"); arrow(F, "down");
+check(onDisk().shuffle.every === 5 && titles(F).endsWith("Shuffle | From"), `Shuffle every 5 minutes is written, and a From column opens: ${titles(F)}`);
+arrow(F, "right"); arrow(F, "down");
+check(onDisk().shuffle.within === "look" && onDisk().shuffle.every === 5, "From: anything for the look");
+arrow(F, "left", 3); arrow(F, "down", 2);
+check(onDisk().type === "Markets" && column(F, "opt").rows.map((r) => r.key).join() === "scene,busy,format,shuffle", "Markets, the Kalshi scene's type, has a Format option");
+arrow(F, "right");
+check(visible(F)[F.sel].key === "shuffle", "Options is still on Shuffle, where it was left");
+arrow(F, "up"); arrow(F, "right"); arrow(F, "down");
+check(onDisk().kalshi.format === "board" && onDisk().kalshi.market === "M1" && /M1/.test(column(F, "opt").rows.find((r) => r.key === "format").detail), "Format board is written and the market is kept");
+arrow(F, "left", 2); arrow(F, "right");
+check(visible(F)[F.sel].key === "format", "each column keeps its place when you move away and back");
+arrow(F, "left"); arrow(F, "up");
+check(onDisk().type === "Sky" && column(F, "opt").rows.map((r) => r.key).join() === "scene,busy,shuffle", "a type with no options of its own has just Scene, Busy and Shuffle");
+press(F, "G"); press(F, "\r", "return");
+check(onDisk().type !== "Sky" && /^Random: /.test(F.msg), `the types' Random picks another type: "${F.msg}"`);
 check(JSON.stringify(F.slots) === slotsF && !dirty(F), "after all of it, no sound event changed and nothing waits on i");
-check([100, 60].every((c) => ["look", "type", "spec", "scene"].every((st) => { F.themeStep = st; return renderFrame(F, c, 20).map(strip).every((l) => l.length <= c); })), "every step's frame fits 100 and 60 columns");
-// no team list, one sport, no teams yet; the file opened as it was left
+check([150, 100, 60].every((c) => columns(F).every((x, k) => { F.themeCol = k; const l = renderFrame(F, c, 24).map(strip); return l.every((s) => s.length <= c) && l[8].includes(x.title.slice(0, 6)); })), "at 150, 100 and 60 columns every frame fits, and the focused column is always in view");
+F.themeCol = 0; arrow(F, "left");
+check(F.groups[F.gi] === "Synthesized", "← on the first column goes to the shelf before");
+arrow(F, "right");
+check(F.groups[F.gi] === "Themes" && F.themeCol === 0, "→ comes back onto the first column");
+press(F, "\t", "tab");
+check(F.groups[F.gi] === "Settings", "Tab changes shelf from any column, as everywhere");
+// no team list from ESPN
 const nio = Object.assign({}, io, { loadTeams: (sport, lg, done) => { teamAsks.push("none"); done(null); } });
-const G = createState(fdeps(setFile), lib); G.gi = G.groups.indexOf("Themes"); G.sel = themeAt(G);
-function themeAt(X) { return visible(X).findIndex((i) => i.id === X.themeView.look); }
-handleKey(G, "\r", { name: "return" }, nio); handleKey(G, "4", { name: "4" }, nio);
-check(G.themeStep === "spec" && lines(G, 120).some((l) => /no team list from ESPN/.test(l)), "without ESPN the team rows say so");
-const asks = teamAsks.length; G.sel = 1; handleKey(G, "+", { name: "+" }, nio);
-check(teamAsks.length === asks + 1 && /No team list/.test(G.msg) && onDisk().teams.football.home === "SF", "and - or + asks again, changing nothing");
-writeFileSync(setFile, JSON.stringify({ look: "light", type: "Ballgames", busy: 5 }));
-const H = createState(fdeps(setFile), lib); H.gi = H.groups.indexOf("Themes"); H.sel = themeAt(H);
-check(visible(H)[H.sel].id === "light", "the board opens on the appearance the file holds");
-press(H, "\r", "return");
-check(visible(H)[H.sel].name === "Ballgames" && visible(H).filter((i) => i.kind === "themetype").map((i) => i.name).join() === "All types,Ballgames", "then on the type it holds, at its busy level");
-press(H, "\r", "return");
-check(ids(H) === "home,away,live" && teamAsks[teamAsks.length - 1] === "basketball/nba", "one sport at this look has no Sport row");
-H.sel = 2; press(H, "+");
-check(/Pick a home or away team first/.test(H.msg) && !onDisk().live, "a live game needs a team to follow first");
+writeFileSync(setFile, JSON.stringify({ look: "dark", type: "Ballgames" }));
+const G = createState(fdeps(setFile), lib); G.gi = G.groups.indexOf("Themes"); G.themeCol = 2;
+handleKey(G, undefined, { name: "down" }, nio); handleKey(G, undefined, { name: "down" }, nio); handleKey(G, undefined, { name: "down" }, nio);
+check(listing(G, "home").endsWith("No NFL teams from ESPN"), `without ESPN the team column says so: ${listing(G, "home")}`);
+const asks = teamAsks.length; handleKey(G, undefined, { name: "right" }, nio); handleKey(G, "G", { name: "G" }, nio); handleKey(G, "\r", { name: "return" }, nio);
+check(teamAsks.length === asks + 1, "and Enter on it asks again");
 // the settings file as the board finds it: unknown values, broken, garbled, missing, unwritable
 writeFileSync(setFile, JSON.stringify({ look: "sepia", type: "Nope", busy: 9 }));
 check(JSON.stringify(createState(fdeps(setFile), lib).themeView) === JSON.stringify({ look: "system", type: "", busy: 0 }), "values the mod would not know open as system, all and any");
 writeFileSync(setFile, "{ not json");
-const F4 = createState(fdeps(setFile), lib); F4.gi = F4.groups.indexOf("Themes"); F4.sel = 0;
+const F4 = createState(fdeps(setFile), lib); F4.gi = F4.groups.indexOf("Themes");
 check(F4.themeView.look === "system", "a broken settings file opens as the defaults");
-press(F4, "2");
+arrow(F4, "down");
 check(JSON.stringify(onDisk()) === JSON.stringify({ look: "light" }), "and the first choice writes a whole file again");
 writeFileSync(setFile, JSON.stringify({ teams: "garbled", later: 1 }));
 writeThemeSetting(setFile, ["teams", "football", "home"], "SF");
 check(onDisk().teams.football.home === "SF" && onDisk().later === 1, "a setting under a garbled key starts that key fresh and keeps the rest");
 const missing = join(process.argv[2], "missing-themes-settings.json"); rmSync(missing, { force: true });
-const F5 = createState(fdeps(missing), lib); F5.gi = F5.groups.indexOf("Themes"); F5.sel = 0;
-press(F5, "3");
+const F5 = createState(fdeps(missing), lib); F5.gi = F5.groups.indexOf("Themes");
+arrow(F5, "down", 2);
 check(readThemeSettings(missing).look === "dark", "a missing settings file is made by the first choice");
 check(readdirSync(process.argv[2]).every((f) => !f.endsWith(".tmp")), "writes leave no temporary file behind");
-const F6 = createState(fdeps(missing, { setThemeSetting: () => { throw new Error("EACCES: permission denied"); } }), lib); F6.gi = F6.groups.indexOf("Themes"); F6.sel = 0;
-press(F6, "2");
-check(F6.themeView.look === "light" && F6.themeStep === "type" && /Not saved: EACCES/.test(F6.msg), `a write that fails still moves on, and says it was not saved: "${F6.msg}"`);
+const F6 = createState(fdeps(missing, { setThemeSetting: () => { throw new Error("EACCES: permission denied"); } }), lib); F6.gi = F6.groups.indexOf("Themes");
+arrow(F6, "up");
+check(F6.themeView.look === "light" && /Not saved: EACCES/.test(F6.msg), `a write that fails still moves, and says it was not saved: "${F6.msg}"`);
 check(themeShows({ id: "x", theme: "T", busy: 2 }, { look: "dark", type: "", busy: 0 }) && themeShows({ id: "x", theme: "T", busy: 2 }, { look: "light", type: "T", busy: 2 }) && themeShows({ id: "x" }, { look: "system", type: "", busy: 0 }), "a scene with no looks of its own shows in light, dark and system, as the mod's build says");
 check(!themeShows({ id: "x", looks: ["dark"] }, { look: "system", type: "", busy: 0 }) && themeShows({ id: "x", looks: ["dark"] }, { look: "dark", type: "", busy: 0 }) && !themeShows({ id: "x", looks: ["dark"] }, { look: "light", type: "", busy: 0 }) && themeShows({ id: "x", looks: ["light", "dark"] }, { look: "light", type: "", busy: 0 }),
   "a dark-only scene shows under dark alone; a two-way one under all three");

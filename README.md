@@ -52,25 +52,25 @@ The **Settings** shelf, last in the row (one left arrow from All), is how things
 
 The **Teach** shelf, just before Settings, teaches the voices a word the way you say it. Pick the word (Enter on Word; it starts as "hey"), press r and say it into your microphone for three seconds, press Space to hear the take, and press i: the speak skill's `teach` command measures the take and rebuilds the voice model, in the background, so every voice says it your way. pick records from the input macOS uses by default, by name, because AVFoundation's first device is often a virtual one, such as Zoom's. The first recording asks macOS for microphone access for your terminal. Words you've taught are listed with whether the voices have learned them yet; takes stay in `~/.cache/fnaf-sounds/teach`.
 
-The **Themes** shelf, between Teach and Settings, switches the Claude app's look: the themes mod in `~/Documents/claude-mods` (its scenes, such as Snow pines: Friends, Cabin, and Night bus, then Off). It goes in four steps, and a line above the rows shows the choices so far:
-1. **Appearance:** system, light, or dark, each with how many scenes it lists. System lists only the scenes that follow the computer's light or dark themselves. Light lists the light scenes and the ones that can show either, shown light, and dark does the same for dark. Types with no scene for the appearance don't appear in the next step.
-2. **Type:** All types, or one theme with scenes for that appearance, each with its count and its scenes' names. `-` and `+` on the Busy row above them pick a level from 1 (barely moves) to 5 (always something happening), or any.
-3. **Settings,** only for a type whose scenes have their own. A sport has its home and away team (from ESPN's team list, kept a week in `~/.cache/fnaf-sounds/teams`) and its game: its own simulated one, or the real game of one of the two teams. The Kalshi scene has how it shows its market (chart, board, ticker, or field), and the market itself is picked in the app's theme picker. `-` and `+` change a row. Other types skip this step.
-4. **Scene:** the type's scenes, each with five dots for how busy it is and ● on the one on show, then Off.
+The **Themes** shelf, between Teach and Settings, switches the Claude app's look: the themes mod in `~/Documents/claude-mods` (its scenes, such as Snow pines: Friends, Cabin, and Night bus, then Off). Appearance, Type, Options, and then whatever the highlighted option holds sit side by side as columns, as in Finder's column view, as far as the terminal is wide. ↑ and ↓ change the focused column's choice, and the columns to its right follow at once. ← and → move between columns, and from the first or the last column they move on to the next shelf, as Tab does. Each column keeps its place when you leave it.
+- **Appearance:** system, light, or dark, each with how many scenes it lists. System lists only the scenes that follow the computer's light or dark themselves. Light lists the light scenes and the ones that can show either, shown light, and dark does the same for dark.
+- **Type:** Every type, then each theme with scenes for the appearance, with its count.
+- **Options:** Scene (the type's scenes, each with five dots for how busy it is and ● on the one on show, then Off), Busy (any, or an exact level from 1 to 5), and Shuffle (a new scene every 5 minutes to 2 hours, from the type, anything for the appearance, or everything). A sports type adds the sport, the league (soccer by country, then the league or the World Cup's national teams), each side's team, and the game: its own simulated one or the real game of one of its teams. The US leagues' teams sit under their conference and division. The teams come from ESPN, kept a week in `~/.cache/fnaf-sounds/teams`, and `/` finds one by name. The Kalshi scene's type adds how it shows its market (chart, board, ticker, or field). The market itself is picked in the app's theme picker.
+- **Random** ends most columns: Enter on it picks another appearance, type, busy level, or scene. As a team it is a setting of its own, a fresh team at each game.
 
-Enter or a number goes forward, and Backspace or left goes back one step (left on the first step moves to the shelf before). Every choice is written at once to `~/Documents/claude-mods/.themes-settings.json`, one key at a time, and the file's other keys stay as they were. Type and busy only narrow what is listed and never switch the scene by themselves. Applying a scene needs no install step: pick writes the scene's id to `~/Documents/claude-mods/.themes-choice`, and every open desktop chat switches within a second. The list comes from the mod's `themes/catalog.json`, which its build writes along with the scenes. A new theme shows up there without a change to pick.
+Enter or a scene's number applies it, with no install step: pick writes the scene's id to `~/Documents/claude-mods/.themes-choice`, and every open desktop chat switches within a second. Every other choice is written as you make it to `~/Documents/claude-mods/.themes-settings.json`, one key at a time, and the file's other keys stay as they were. Type and busy only narrow what is listed and never switch the scene by themselves. The list comes from the mod's `themes/catalog.json`, which its build writes along with the scenes. A new theme shows up there without a change to pick.
 
 The board opens on what is installed. Nothing you change is kept until you press i: the header says "● not installed" while you have changes, q asks once before dropping them, and r puts everything back to how it was when you opened the board, reinstalling the original if you installed in between. An install reaches open Claude Code sessions too, from their next event.
 
 | Key | Does |
 | --- | --- |
-| ↑ ↓ or j k, PgUp PgDn | move |
-| ← → or Tab | change shelf |
-| / | filter by name; Enter keeps it, Esc clears it |
-| Enter or Space | play or stop the highlighted sound |
+| ↑ ↓ or j k, PgUp PgDn | move (on Themes, change the focused column's choice) |
+| ← → or Tab | change shelf (on Themes, ← → move between columns, and on to the next shelf from either end) |
+| / | filter by name; Enter keeps it, Esc clears it (on Themes, find a team) |
+| Enter or Space | play or stop the highlighted sound (on Themes, apply the scene, open the next column, or make a Random pick) |
 | 1 2 3 4 | put it on Prompt, Alert, Done or Reply |
-| - + | change the highlighted setting, knob, busy level, or theme setting |
-| Backspace | on Themes, back one step |
+| - + | change the highlighted setting or knob |
+| Backspace | on Themes, back one column |
 | t | knobs for a synthesized sound (Esc closes) |
 | r (on Teach) | record the word; R resets there |
 | p | play the four events in order |

@@ -513,19 +513,28 @@ function setTheme(id) { writeFileSync(THEME_CHOICE, `${id}\n`); return id; }
 // every choice on the shelf goes in the settings file at once, one key at a time, keeping the rest (board.mjs merges it)
 function readThemeSettings() { return BOARD.readThemeSettings(THEME_SETTINGS); }
 function setThemeSetting(keys, value) { return BOARD.writeThemeSetting(THEME_SETTINGS, keys, value); }
-// A sport's teams for the team rows, from ESPN's public list (the abbreviations the themes mod keys teams by), kept a
-// week in ~/.cache/fnaf-sounds/teams. Offline, an old copy still serves.
+// A league's teams for the team columns, from ESPN's public lists (the abbreviations the themes mod keys teams by):
+// every team by name, and the conferences and divisions where ESPN has them (the US leagues; soccer has none). Kept a
+// week in ~/.cache/fnaf-sounds/teams; offline, an old copy still serves.
 const TEAMS_CACHE = join(homedir(), ".cache", "fnaf-sounds", "teams");
 async function loadTeams(sport, league) {
   const file = join(TEAMS_CACHE, `${sport}-${league}.json`);
   let cached = null;
-  try { cached = JSON.parse(readFileSync(file, "utf8")); if (Date.now() - statSync(file).mtimeMs < 7 * 86400000) return cached; } catch (e) { /* none yet */ }
   try {
-    const res = await fetch(`https://site.api.espn.com/apis/site/v2/sports/${sport}/${league}/teams`, { signal: AbortSignal.timeout(8000) });
-    const list = (await res.json()).sports[0].leagues[0].teams.map(({ team }) => ({ abbr: team.abbreviation, name: team.displayName })).sort((a, b) => a.name.localeCompare(b.name));
+    const c = JSON.parse(readFileSync(file, "utf8"));
+    if (c && Array.isArray(c.teams)) { cached = c; if (Date.now() - statSync(file).mtimeMs < 7 * 86400000) return c; } // an older list without groups is fetched again
+  } catch (e) { /* none yet */ }
+  try {
+    const get = async (what) => (await fetch(`https://site.api.espn.com/apis/site/v2/sports/${sport}/${league}/${what}`, { signal: AbortSignal.timeout(8000) })).json();
+    const [teams, groups] = await Promise.all([get("teams"), get("groups").catch(() => ({}))]);
+    const data = {
+      teams: teams.sports[0].leagues[0].teams.map(({ team }) => team).filter((t) => t.isActive !== false).map((t) => ({ abbr: t.abbreviation, name: t.displayName })).sort((a, b) => a.name.localeCompare(b.name)),
+      groups: (groups.groups || []).filter((g) => (g.children || []).some((c) => (c.teams || []).length))
+        .map((g) => ({ abbr: g.abbreviation || g.name, name: g.name, children: g.children.map((c) => ({ name: c.name, teams: (c.teams || []).map((t) => t.abbreviation) })) })),
+    };
     mkdirSync(TEAMS_CACHE, { recursive: true });
-    writeFileSync(file, JSON.stringify(list));
-    return list;
+    writeFileSync(file, JSON.stringify(data));
+    return data;
   } catch (e) { if (cached) return cached; throw e; }
 }
 
