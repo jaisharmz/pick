@@ -280,7 +280,10 @@ const crumb = (X) => lines(X)[8].trim(); // the line under the shelf names
 const F = createState(fdeps(setFile), lib); F.gi = F.groups.indexOf("Themes"); F.sel = 0;
 const slotsF = JSON.stringify(F.slots);
 check(ids(F) === "system,light,dark" && crumb(F) === "[appearance]", `step 1 is the appearance: "${crumb(F)}"`);
-check(lines(F).some((l) => /1 ● system\s+10 scenes/.test(l)) && lines(F).some((l) => /3   dark\s+8 scenes/.test(l)), "each appearance says how many scenes can show in it, and ● marks the saved one");
+check(lines(F).some((l) => /1 ● system\s+4 scenes/.test(l)) && lines(F).some((l) => /2   light\s+6 scenes/.test(l)) && lines(F).some((l) => /3   dark\s+8 scenes/.test(l)), "each appearance counts the scenes it lists, and ● marks the saved one");
+const SY = createState(fdeps(setFile), lib); SY.gi = SY.groups.indexOf("Themes"); SY.sel = 0; handleKey(SY, "\r", { name: "return" }, fio);
+check(visible(SY).filter((i) => i.kind === "themetype").map((i) => `${i.name} ${i.scenes.length}`).join(", ") === "All types 4, Snow pines 2, Sky 1, Markets 1",
+  "system lists only the scenes that follow the computer themselves: no one-way Automata or sports, and their types do not appear");
 press(F, "3");
 check(onDisk().look === "dark" && onDisk().later === 1 && onDisk().kalshi.market === "M1" && F.themeStep === "type" && crumb(F) === "dark  ›  [type]", `3 picks dark, writes it with the other keys kept, and goes on to the type: "${crumb(F)}"`);
 check(F.themeTypes.join() === "Snow pines,Automata,Ballgames,Sky,Markets", "the types come from the catalog, once each, in its order");
@@ -377,6 +380,8 @@ check(readdirSync(process.argv[2]).every((f) => !f.endsWith(".tmp")), "writes le
 const F6 = createState(fdeps(missing, { setThemeSetting: () => { throw new Error("EACCES: permission denied"); } }), lib); F6.gi = F6.groups.indexOf("Themes"); F6.sel = 0;
 press(F6, "2");
 check(F6.themeView.look === "light" && F6.themeStep === "type" && /Not saved: EACCES/.test(F6.msg), `a write that fails still moves on, and says it was not saved: "${F6.msg}"`);
-check(themeShows({ id: "x", theme: "T", busy: 2 }, { look: "dark", type: "", busy: 0 }) && themeShows({ id: "x", theme: "T", busy: 2 }, { look: "light", type: "T", busy: 2 }), "a scene with no looks of its own shows in light and dark, as the mod's build says");
+check(themeShows({ id: "x", theme: "T", busy: 2 }, { look: "dark", type: "", busy: 0 }) && themeShows({ id: "x", theme: "T", busy: 2 }, { look: "light", type: "T", busy: 2 }) && themeShows({ id: "x" }, { look: "system", type: "", busy: 0 }), "a scene with no looks of its own shows in light, dark and system, as the mod's build says");
+check(!themeShows({ id: "x", looks: ["dark"] }, { look: "system", type: "", busy: 0 }) && themeShows({ id: "x", looks: ["dark"] }, { look: "dark", type: "", busy: 0 }) && !themeShows({ id: "x", looks: ["dark"] }, { look: "light", type: "", busy: 0 }) && themeShows({ id: "x", looks: ["light", "dark"] }, { look: "light", type: "", busy: 0 }),
+  "a dark-only scene shows under dark alone; a two-way one under all three");
 
 process.exit(fails ? 1 : 0);

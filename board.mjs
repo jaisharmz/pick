@@ -28,9 +28,9 @@ const THEMES = "Themes"; // the Claude app's look, from the themes mod's catalog
 // has any, then the scene. Values are spelled as the themes mod's .themes-settings.json spells them (its src/SETTINGS.md).
 const LOOKS = ["system", "light", "dark"], BUSY_LEVELS = [0, 1, 2, 3, 4, 5];
 const LOOK_ROWS = [
-  { kind: "themelook", group: THEMES, id: "system", name: "system", blurb: "follows the computer's light or dark, and lists every scene" },
-  { kind: "themelook", group: THEMES, id: "light", name: "light", blurb: "a light window for a scene that can show either; lists only scenes that can show light" },
-  { kind: "themelook", group: THEMES, id: "dark", name: "dark", blurb: "a dark window for a scene that can show either; lists only scenes that can show dark" },
+  { kind: "themelook", group: THEMES, id: "system", name: "system", blurb: "only the scenes that follow the computer's light or dark themselves" },
+  { kind: "themelook", group: THEMES, id: "light", name: "light", blurb: "light scenes, and the ones that can show either, shown light" },
+  { kind: "themelook", group: THEMES, id: "dark", name: "dark", blurb: "dark scenes, and the ones that can show either, shown dark" },
 ];
 const BUSY_ROW = { kind: "themebusy", group: THEMES, id: "busy", name: "Busy", blurb: "1 barely moves, 5 always has something happening; lists only that level" };
 // Settings that belong to one scene, keyed by scene id the way the settings file keys them: each sport's teams and live
@@ -223,11 +223,14 @@ function themeView(saved, types) {
   const s = saved || {};
   return { look: LOOKS.includes(s.look) ? s.look : "system", type: types.includes(s.type) ? s.type : "", busy: BUSY_LEVELS.includes(s.busy) ? s.busy : 0 };
 }
-// a scene is listed when it can show in the look (system lists every one), is of the type and at the busy level; Off always is
+// A scene is listed when it fits the look, is of the type and is at the busy level; Off always is. System lists only
+// scenes that follow the computer themselves (looks has light and dark), and light or dark lists the scenes made for
+// it and the two-way ones, as the app's own picker does.
 export function themeShows(row, view) {
   if (row.id === "off") return true;
   const looks = row.looks || ["light", "dark"]; // a scene with no scheme of its own shows in either, as the mod's build says
-  return (view.look === "system" || looks.includes(view.look)) && (!view.type || row.theme === view.type) && (!view.busy || row.busy === view.busy);
+  const fits = view.look === "system" ? looks.includes("light") && looks.includes("dark") : looks.includes(view.look);
+  return fits && (!view.type || row.theme === view.type) && (!view.busy || row.busy === view.busy);
 }
 const themeScenes = (S) => S.themeRows.filter((t) => themeShows(t, S.themeView));
 const busyDots = (n) => n ? "•".repeat(n) + "·".repeat(5 - n) : "";
@@ -515,7 +518,7 @@ function themeKey(S, str, name, key, item, list, io) {
       V.look = pick.id;
       const kept = saveTheme(S, ["look"], V.look);
       goStep(S, "type");
-      S.msg = `${V.look === "system" ? "Look: system. Chats follow the computer's light or dark." : `Look: ${V.look}. A scene that can show either shows ${V.look} now.`} Now the type.${kept}`;
+      S.msg = `${V.look === "system" ? "Look: system. Only scenes that follow the computer's light or dark are listed." : `Look: ${V.look}. A scene that can show either shows ${V.look} now.`} Now the type.${kept}`;
     }
     return enter || !!num || !!d;
   }
