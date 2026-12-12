@@ -24,13 +24,21 @@ const TEACH = "Teach"; // record a word the way Jai says it, and teach the voice
 const TAKE_SECONDS = 3;
 const SETTINGS = "Settings"; // how things play: levels, the drop while you talk, voice speed, speech
 const THEMES = "Themes"; // the Claude app's look, from the themes mod's catalog; picking one applies it at once
-// the Themes shelf's three filter rows, as the themes mod's .themes-settings.json spells them (its src/SETTINGS.md)
+// The Themes shelf is four steps: the appearance, the theme type (with how busy), that type's own settings when it
+// has any, then the scene. Values are spelled as the themes mod's .themes-settings.json spells them (its src/SETTINGS.md).
 const LOOKS = ["system", "light", "dark"], BUSY_LEVELS = [0, 1, 2, 3, 4, 5];
-const THEME_FILTERS = [
-  { kind: "themefilter", group: THEMES, id: "look", name: "Look", blurb: "light or dark forces the window and lists only scenes that can show it" },
-  { kind: "themefilter", group: THEMES, id: "type", name: "Type", blurb: "lists one theme's scenes; never switches the scene by itself" },
-  { kind: "themefilter", group: THEMES, id: "busy", name: "Busy", blurb: "1 barely moves, 5 always has something happening; lists only that level" },
+const LOOK_ROWS = [
+  { kind: "themelook", group: THEMES, id: "system", name: "system", blurb: "follows the computer's light or dark, and lists every scene" },
+  { kind: "themelook", group: THEMES, id: "light", name: "light", blurb: "a light window for a scene that can show either; lists only scenes that can show light" },
+  { kind: "themelook", group: THEMES, id: "dark", name: "dark", blurb: "a dark window for a scene that can show either; lists only scenes that can show dark" },
 ];
+const BUSY_ROW = { kind: "themebusy", group: THEMES, id: "busy", name: "Busy", blurb: "1 barely moves, 5 always has something happening; lists only that level" };
+// Settings that belong to one scene, keyed by scene id the way the settings file keys them: each sport's teams and live
+// game (ESPN's sport, and its league unless the file names one), and the Kalshi scene's format. A type gets the
+// settings step when one of its listed scenes is here, so the step follows the scenes, whatever the type is called.
+const SPORT_LEAGUE = { football: "nfl", basketball: "nba", baseball: "mlb", soccer: "eng.1" };
+const KALSHI_FORMATS = ["chart", "board", "ticker", "field"];
+const specKind = (id) => SPORT_LEAGUE[id] ? "sport" : id === "kalshi" ? "kalshi" : null;
 const clampTo = (v, [lo, hi]) => Math.min(hi, Math.max(lo, v));
 const NONE = { kind: "none", name: "No sound", group: "", seconds: null, blurb: "Put this on an event with 1 to 4 and that event plays nothing." };
 const PREVIEW_GAIN = "0.6"; // previews play a little under full volume; some clips are screams
@@ -152,9 +160,12 @@ export function createState(deps, lib) {
     slots: saved || presetSpec(NG, "night1"), playing: null, muted: existsSync(deps.muteFile), quit: false, installed: false,
     msg: "",
   };
-  // the Themes filters: each theme once, in catalog order, and the look, type and busy level the settings file holds
+  // the Themes steps: each theme type once, in catalog order; the settings file as last read or written (teams, live
+  // games, Kalshi); the look, type and busy level it holds; the step on screen; the sport whose teams step 3 shows
   S.themeTypes = [...new Set(S.themeRows.map((t) => t.theme).filter(Boolean))];
-  S.themeView = themeView(themes && deps.readThemeSettings ? deps.readThemeSettings() : {}, S.themeTypes);
+  S.themeSaved = themes && deps.readThemeSettings ? deps.readThemeSettings() : {};
+  S.themeView = themeView(S.themeSaved, S.themeTypes);
+  S.themeStep = "look"; S.themeSport = null; S.teamLists = {};
   // launch: how things were when pick opened (r goes back to it). base: what is installed now.
   for (const slot of Object.values(S.slots)) if (slot && slot.type === "synth") S.knobs[slot.id] = clone(slot.p || {});
   S.launch = clone({ slots: S.slots, voice: S.voice, cfg: S.cfg });
@@ -190,13 +201,19 @@ function settingRows(S) {
   return rows;
 }
 // The themes mod's .themes-settings.json (src/SETTINGS.md in the mod). A missing or broken file reads as {}. A write
-// reads the file again, changes only the keys it is given and keeps the rest (teams, live games, Kalshi), and goes
-// through a temporary file, so the sessions watching it never read half of one.
+// reads the file again, sets or removes the one key it is given (["teams", "football", "home"]) and keeps the rest,
+// and goes through a temporary file, so the sessions watching it never read half of one.
 export function readThemeSettings(path) {
   try { const s = JSON.parse(readFileSync(path, "utf8")); return s && typeof s === "object" && !Array.isArray(s) ? s : {}; } catch (e) { return {}; }
 }
-export function writeThemeSettings(path, patch) {
-  const s = Object.assign(readThemeSettings(path), patch), tmp = `${path}.${process.pid}.tmp`;
+function setAt(obj, keys, value) {
+  let at = obj;
+  for (const k of keys.slice(0, -1)) { if (!at[k] || typeof at[k] !== "object" || Array.isArray(at[k])) at[k] = {}; at = at[k]; }
+  if (value === undefined) delete at[keys[keys.length - 1]]; else at[keys[keys.length - 1]] = value;
+  return obj;
+}
+export function writeThemeSetting(path, keys, value) {
+  const s = setAt(readThemeSettings(path), keys, value), tmp = `${path}.${process.pid}.tmp`;
   writeFileSync(tmp, JSON.stringify(s, null, 2) + "\n");
   renameSync(tmp, path);
   return s;
@@ -213,15 +230,45 @@ export function themeShows(row, view) {
   return (view.look === "system" || looks.includes(view.look)) && (!view.type || row.theme === view.type) && (!view.busy || row.busy === view.busy);
 }
 const themeScenes = (S) => S.themeRows.filter((t) => themeShows(t, S.themeView));
-const themeChoices = (S, id) => id === "look" ? LOOKS : id === "type" ? [""].concat(S.themeTypes) : BUSY_LEVELS;
 const busyDots = (n) => n ? "•".repeat(n) + "·".repeat(5 - n) : "";
+const shortName = (t) => t.theme && t.name.startsWith(`${t.theme}: `) ? t.name.slice(t.theme.length + 2) : t.name;
+// step 2: every type with scenes at the chosen look and busy level, with how many, after All types
+function themeTypeRows(S) {
+  const V = S.themeView, at = S.themeRows.filter((t) => t.id !== "off" && themeShows(t, { look: V.look, type: "", busy: V.busy }));
+  const rows = [{ kind: "themetype", group: THEMES, id: "", name: "All types", scenes: at }];
+  for (const type of S.themeTypes) { const scenes = at.filter((t) => t.theme === type); if (scenes.length) rows.push({ kind: "themetype", group: THEMES, id: type, name: type, scenes }); }
+  return rows;
+}
+// step 3: the chosen type's listed scenes that have settings of their own, the one shown, and its rows
+const specScenes = (S) => S.themeView.type ? themeScenes(S).filter((t) => specKind(t.id)) : [];
+const specScene = (S) => { const all = specScenes(S); return all.find((t) => t.id === S.themeSport) || all[0] || null; };
+function specRows(S) {
+  const all = specScenes(S), cur = specScene(S), row = (id, name, blurb) => ({ kind: "themespec", group: THEMES, id, name, blurb });
+  if (!cur) return [];
+  const rows = all.length > 1 ? [row("which", all.every((t) => specKind(t.id) === "sport") ? "Sport" : "Scene", "whose settings these are; - and + switch, Enter goes on to the scenes")] : [];
+  if (specKind(cur.id) === "sport") rows.push(row("home", "Home", "the home side's colors and name, from ESPN's teams; scene's own is the scene's default"),
+    row("away", "Away", "the away side's colors and name, from ESPN's teams"), row("live", "Game", "the scene's own simulated game, or a real game of one of the two teams, live"));
+  else rows.push(row("format", "Format", "how the Kalshi scene shows its market; the market itself is picked in the app's theme picker"));
+  return rows;
+}
+const league = (S, sport) => (sport === "soccer" && S.themeSaved.teams && S.themeSaved.teams.soccer && S.themeSaved.teams.soccer.league) || SPORT_LEAGUE[sport];
+const teamsOf = (S, sport) => S.teamLists[`${sport}/${league(S, sport)}`];
+const sideOf = (S, sport, side) => S.themeSaved.teams && S.themeSaved.teams[sport] ? S.themeSaved.teams[sport][side] : undefined;
+const liveOf = (S, sport) => S.themeSaved.live ? S.themeSaved.live[sport] : undefined;
+const formatOf = (S) => (S.themeSaved.kalshi && KALSHI_FORMATS.includes(S.themeSaved.kalshi.format) && S.themeSaved.kalshi.format) || "chart";
+// a step whose rows would be empty (a type with no settings) is passed over
+const themeStepOf = (S) => S.themeStep === "spec" && !specRows(S).length ? "scene" : S.themeStep;
+function themeList(S) {
+  const step = themeStepOf(S);
+  return step === "look" ? LOOK_ROWS : step === "type" ? [BUSY_ROW].concat(themeTypeRows(S)) : step === "spec" ? specRows(S) : themeScenes(S);
+}
 const knobDefs = (S, id) => S.deps.NG.paramsOf(id).filter((d) => !d.text);
 export function visible(S) {
   const g = S.groups[S.gi], q = S.query.trim().toLowerCase();
   if (S.knob) return knobDefs(S, S.knob.id);
   if (g === SETTINGS) return settingRows(S);
   if (g === TEACH) return teachRows(S);
-  if (g === THEMES) return THEME_FILTERS.concat(themeScenes(S));
+  if (g === THEMES) return themeList(S);
   const none = g !== VOICES && (!q || "no sound none off silent".includes(q)) ? [NONE] : [];
   return none.concat(S.items.filter((i) => (g === "All" ? i.kind !== "voice" : i.group === g) && (!q || i.name.toLowerCase().includes(q) || i.group.toLowerCase().includes(q))));
 }
@@ -285,21 +332,8 @@ export function handleKey(S, str, key, io) {
       return;
     }
   }
-  // the Themes shelf applies at once, apart from the sounds. -/+ (or Enter) on Look, Type or Busy changes that filter
-  // and writes it; Enter or Space on a scene, or its number in the filtered list, applies the scene.
-  if (S.groups[S.gi] === THEMES) {
-    const enter = name === "return" || name === "enter" || name === "space";
-    const step = str === "-" || str === "_" ? -1 : str === "+" || str === "=" || enter ? 1 : 0;
-    if (item && item.kind === "themefilter" && step) { changeThemeFilter(S, item, step); clamp(S); return; }
-    const pick = enter ? item : /^[1-9]$/.test(str || "") ? themeScenes(S)[Number(str) - 1] : null;
-    if (pick && pick.kind === "theme") {
-      S.theme = S.deps.setTheme(pick.id);
-      S.sel = list.indexOf(pick);
-      S.msg = pick.id === "off" ? "Themes off. Open desktop chats go back to the app's own look now." : `${pick.name}. Open desktop chats switch now.`;
-      clamp(S); return;
-    }
-    if (enter || /^[1-9]$/.test(str || "")) return;
-  }
+  // the Themes shelf applies at once, apart from the sounds, and takes Enter, numbers, -/+ and Backspace for its steps
+  if (S.groups[S.gi] === THEMES && themeKey(S, str, name, key, item, list, io)) { clamp(S); return; }
   if (name === "q") {
     if (dirty(S) && !S.confirmQuit) { S.confirmQuit = true; S.msg = "Your changes aren't installed. Press q again to quit without them, i to install, or r to reset."; }
     else { S.quit = true; S.discard = dirty(S); }
@@ -312,8 +346,8 @@ export function handleKey(S, str, key, io) {
   else if (name === "pagedown") S.sel += S.listRows;
   else if (name === "home" || str === "g") S.sel = 0;
   else if (name === "end" || str === "G") S.sel = list.length - 1;
-  else if (name === "left" || str === "h" || (name === "tab" && key.shift)) { S.gi = (S.gi + S.groups.length - 1) % S.groups.length; S.sel = 0; S.top = 0; }
-  else if (name === "right" || str === "l" || name === "tab") { S.gi = (S.gi + 1) % S.groups.length; S.sel = 0; S.top = 0; }
+  else if (name === "left" || str === "h" || (name === "tab" && key.shift)) { S.gi = (S.gi + S.groups.length - 1) % S.groups.length; S.sel = 0; S.top = 0; if (S.groups[S.gi] === THEMES) S.sel = themeCursor(S, S.theme); }
+  else if (name === "right" || str === "l" || name === "tab") { S.gi = (S.gi + 1) % S.groups.length; S.sel = 0; S.top = 0; if (S.groups[S.gi] === THEMES) S.sel = themeCursor(S, S.theme); }
   else if (item && item.kind === "setting" && (str === "-" || str === "_" || str === "+" || str === "=")) changeSetting(S, item, str === "-" || str === "_" ? -1 : 1, io);
   else if (item && item.kind === "setting" && (name === "return" || name === "enter" || name === "space")) changeSetting(S, item, 0, io);
   else if (str === "t" && !S.knob) {
@@ -438,17 +472,126 @@ function changeSetting(S, row, d, io) {
     S.msg = S.allQuiet ? "Everything quiet, right now: no speech, no sound effects." : "Speech and sound effects are back.";
   }
 }
-// -/+ on a Themes filter row (d is -1 or 1): the next choice round the list, written to the settings file at once
-function changeThemeFilter(S, row, d) {
-  const V = S.themeView, choices = themeChoices(S, row.id), k = choices.indexOf(V[row.id]);
-  V[row.id] = choices[(k + d + choices.length) % choices.length];
-  let kept = "";
-  try { if (S.deps.setThemeSettings) S.deps.setThemeSettings({ [row.id]: V[row.id] }); }
-  catch (err) { kept = ` Not saved: ${String(err.message || err).split("\n")[0]}`; }
-  const listed = themeScenes(S).filter((t) => t.id !== "off").length, hidden = S.theme !== "off" && !themeScenes(S).some((t) => t.id === S.theme);
-  const what = row.id === "look" ? (V.look === "system" ? "Look: system. Chats follow the computer's light or dark." : `Look: ${V.look}. A scene that can show either shows ${V.look} now.`)
-    : row.id === "type" ? `Type: ${V.type || "all"}.` : `Busy: ${V.busy || "any"}.`;
-  S.msg = `${what} ${listed} scene${listed === 1 ? "" : "s"} listed.${hidden ? " The scene on show is not among them." : ""}${kept}`;
+// ---------- the Themes steps ----------
+const countText = (n) => `${n} scene${n === 1 ? "" : "s"}`;
+// where the cursor lands on a step: the saved look, the saved type, the first setting, or the scene named by focus
+function themeCursor(S, focus) {
+  const step = themeStepOf(S), list = themeList(S);
+  const k = step === "look" ? list.findIndex((r) => r.id === S.themeView.look) : step === "type" ? list.findIndex((r) => r.kind === "themetype" && r.id === S.themeView.type)
+    : step === "spec" ? 0 : list.findIndex((r) => r.id === focus);
+  return k >= 0 ? k : step === "type" ? 1 : 0;
+}
+function goStep(S, step, focus) { S.themeStep = step; S.top = 0; S.sel = themeCursor(S, focus); }
+// one key of the settings file, written at once; the board then shows the file as written, other writers' keys included
+function saveTheme(S, keys, value) {
+  try { S.themeSaved = S.deps.setThemeSetting ? S.deps.setThemeSetting(keys, value) : setAt(S.themeSaved, keys, value); return ""; }
+  catch (err) { setAt(S.themeSaved, keys, value); return ` Not saved: ${String(err.message || err).split("\n")[0]}`; }
+}
+// ESPN's teams for the sport on screen in step 3, asked for once; until they come the team rows say so
+function wantTeams(S, io) {
+  const cur = specScene(S);
+  if (!cur || specKind(cur.id) !== "sport") return;
+  const k = `${cur.id}/${league(S, cur.id)}`;
+  if (S.teamLists[k] !== undefined) return;
+  if (!io.loadTeams) { S.teamLists[k] = "failed"; return; }
+  S.teamLists[k] = "loading";
+  io.loadTeams(cur.id, league(S, cur.id), (list) => { S.teamLists[k] = Array.isArray(list) && list.length ? list : "failed"; });
+}
+// A key on the Themes shelf. Enter or a number goes forward a step (and on the last step applies the scene), -/+
+// changes the busy level or a setting, Backspace or left goes back one step. Returns whether the key was the shelf's.
+function themeKey(S, str, name, key, item, list, io) {
+  const step = themeStepOf(S), V = S.themeView, enter = name === "return" || name === "enter" || name === "space";
+  const num = /^[1-9]$/.test(str || "") ? Number(str) : 0, d = str === "-" || str === "_" ? -1 : str === "+" || str === "=" ? 1 : 0;
+  if (name === "backspace" || ((name === "left" || str === "h") && step !== "look")) {
+    if (step === "look") { S.msg = "This is the first step. ← goes to the shelf before this one."; return true; }
+    const to = step === "type" ? "look" : step === "spec" || !specRows(S).length ? "type" : "spec";
+    goStep(S, to, null);
+    S.msg = to === "look" ? "Back to the appearance." : to === "type" ? "Back to the type." : "Back to the type's settings.";
+    return true;
+  }
+  if (step === "look") {
+    const pick = enter ? item : num && num <= LOOK_ROWS.length ? LOOK_ROWS[num - 1] : null;
+    if (pick) {
+      V.look = pick.id;
+      const kept = saveTheme(S, ["look"], V.look);
+      goStep(S, "type");
+      S.msg = `${V.look === "system" ? "Look: system. Chats follow the computer's light or dark." : `Look: ${V.look}. A scene that can show either shows ${V.look} now.`} Now the type.${kept}`;
+    }
+    return enter || !!num || !!d;
+  }
+  if (step === "type") {
+    if (item && item.kind === "themebusy" && (d || enter)) {
+      const k = BUSY_LEVELS.indexOf(V.busy);
+      V.busy = BUSY_LEVELS[(k + (d || 1) + BUSY_LEVELS.length) % BUSY_LEVELS.length];
+      const kept = saveTheme(S, ["busy"], V.busy), types = themeTypeRows(S);
+      S.msg = `Busy: ${V.busy || "any"}. ${countText(types[0].scenes.length)} in ${types.length - 1} type${types.length === 2 ? "" : "s"}.${kept}`;
+      return true;
+    }
+    const pick = enter ? item : num ? list.filter((r) => r.kind === "themetype")[num - 1] : null;
+    if (pick && pick.kind === "themetype") {
+      V.type = pick.id;
+      const kept = saveTheme(S, ["type"], V.type), all = specScenes(S);
+      if (all.length) {
+        S.themeSport = (all.find((t) => t.id === S.theme) || all[0]).id;
+        goStep(S, "spec"); wantTeams(S, io);
+        S.msg = `Type: ${pick.name}. Its settings next; Enter goes on to the scenes.${kept}`;
+      } else {
+        goStep(S, "scene", S.theme);
+        S.msg = `Type: ${pick.name}. ${countText(themeScenes(S).filter((t) => t.id !== "off").length)}.${kept}`;
+      }
+    }
+    return enter || !!num || !!d;
+  }
+  if (step === "spec") {
+    if (enter) { goStep(S, "scene", specScene(S).id); S.msg = `${specSummary(S, specScene(S))}. Now the scene.`; return true; }
+    if (d && item) changeSpec(S, item, d, io);
+    else if (num) S.msg = "Enter goes on to the scenes; - and + change the highlighted setting.";
+    return !!num || !!d;
+  }
+  const pick = enter ? item : num ? themeScenes(S)[num - 1] : null;
+  if (pick && pick.kind === "theme") {
+    S.theme = S.deps.setTheme(pick.id);
+    S.sel = list.indexOf(pick);
+    S.msg = pick.id === "off" ? "Themes off. Open desktop chats go back to the app's own look now." : `${pick.name}. Open desktop chats switch now.`;
+  }
+  return enter || !!num || !!d;
+}
+// -/+ on a step-3 row (d is -1 or 1): the next choice round its list, written at once
+function changeSpec(S, row, d, io) {
+  const cur = specScene(S), cycle = (choices, value) => { const k = choices.indexOf(value), n = choices.length; return choices[k < 0 ? (d > 0 ? 0 : n - 1) : (k + d + n) % n]; };
+  if (row.id === "which") { S.themeSport = cycle(specScenes(S).map((t) => t.id), cur.id); wantTeams(S, io); S.msg = `${shortName(specScene(S))}'s settings.`; return; }
+  if (row.id === "format") { const f = cycle(KALSHI_FORMATS, formatOf(S)), kept = saveTheme(S, ["kalshi", "format"], f); S.msg = `Kalshi shows its market as a ${f} now.${kept}`; return; }
+  const sport = cur.id;
+  if (row.id === "home" || row.id === "away") {
+    if (teamsOf(S, sport) === "failed") delete S.teamLists[`${sport}/${league(S, sport)}`];
+    wantTeams(S, io);
+    const teams = teamsOf(S, sport);
+    if (!Array.isArray(teams)) { S.msg = teams === "loading" ? "Getting ESPN's teams; press again once they're listed." : "No team list: ESPN didn't answer. - or + tries again."; return; }
+    const now = sideOf(S, sport, row.id), choices = [undefined].concat(teams.map((t) => t.abbr));
+    if (now !== undefined && !choices.includes(now)) choices.splice(1, 0, now);
+    const v = cycle(choices, now), kept = saveTheme(S, ["teams", sport, row.id], v), team = teams.find((t) => t.abbr === v);
+    S.msg = `${row.name}: ${v === undefined ? "the scene's own team" : `${v}${team ? ` (${team.name})` : ""}`}.${kept}`;
+    return;
+  }
+  // the game: simulated, or the real game of the home or the away team
+  const now = liveOf(S, sport), choices = [undefined].concat([sideOf(S, sport, "home"), sideOf(S, sport, "away")].filter((v, k, a) => v !== undefined && a.indexOf(v) === k));
+  if (now !== undefined && !choices.includes(now)) choices.push(now);
+  if (choices.length === 1) { S.msg = "Pick a home or away team first; a live game follows one of them."; return; }
+  const v = cycle(choices, now), kept = saveTheme(S, ["live", sport], v);
+  S.msg = `${v === undefined ? `${shortName(cur)} plays its own simulated game.` : `${shortName(cur)} follows ${v}'s real game, live.`}${kept}`;
+}
+function specSummary(S, cur) {
+  if (specKind(cur.id) === "kalshi") return `${shortName(cur)} as a ${formatOf(S)}`;
+  const home = sideOf(S, cur.id, "home"), away = sideOf(S, cur.id, "away"), live = liveOf(S, cur.id);
+  return `${shortName(cur)} ${home || "home"} v ${away || "away"}, ${live ? `live (${live})` : "simulated"}`;
+}
+// the line above the Themes rows: each choice so far, then the step on screen in brackets
+function themeCrumbs(S) {
+  const V = S.themeView, at = ["look", "type", "spec", "scene"].indexOf(themeStepOf(S)), parts = [at === 0 ? "[appearance]" : V.look];
+  if (at >= 1) parts.push(at === 1 ? "[type]" : `${V.type || "all types"}${V.busy ? `, busy ${V.busy}` : ""}`);
+  if (at >= 2 && specRows(S).length) parts.push(at === 2 ? "[settings]" : specSummary(S, specScene(S)));
+  if (at === 3) parts.push("[scene]");
+  return parts.join("  ›  ");
 }
 // -/+ on a knob in the knob panel: numbers step, choices cycle; a synth on an event takes the change
 function turnKnob(S, def, d, io, synth) {
@@ -472,7 +615,7 @@ const spark = (peaks) => peaks ? peaks.map((v) => SPARK[Math.min(7, Math.floor(M
 export function renderFrame(S, cols, rows) {
   const NG = S.deps.NG, L = [];
   cols = Math.max(40, cols); rows = Math.max(16, rows);
-  S.listRows = rows - 11;
+  S.listRows = rows - 11 - (S.groups[S.gi] === THEMES ? 1 : 0); // the Themes shelf gives one row to its breadcrumb
   clamp(S);
   const list = visible(S), item = list[S.sel];
 
@@ -517,6 +660,7 @@ export function renderFrame(S, cols, rows) {
 
   // the list
   const showGroup = S.groups[S.gi] === "All" || !!S.query, scenes = S.groups[S.gi] === THEMES ? themeScenes(S) : [];
+  if (S.groups[S.gi] === THEMES) L.push(" " + fit(themeCrumbs(S), cols - 1).replace(/\[[^\]]*\]/, (m) => E.amber + E.bold + m + E.reset));
   for (let r = 0; r < S.listRows; r++) {
     const i = list[S.top + r];
     if (!i) { L.push(r === 0 && !list.length ? E.dim + "   No sounds match. Esc clears the filter." + E.reset : ""); continue; }
@@ -532,9 +676,23 @@ export function renderFrame(S, cols, rows) {
       L.push(sel ? E.bgAmber + E.ink + E.bold + fit(row, cols) + E.reset : (changed ? E.amber : "") + row + E.reset);
       continue;
     }
-    if (i.kind === "themefilter") {
-      const sel = S.top + r === S.sel, [value, changed] = themeFilterText(S, i);
-      const row = `${sel ? "› " : "  "}  ${fit(i.name, 6)}${fit(value, cols - 13)}${changed ? " •" : "  "}`;
+    // the Themes steps: the appearance (with how many scenes can show in it), the types (each with its scenes), the
+    // busy level and the type's settings as -/+ rows; ● marks what the settings file holds now
+    if (i.kind === "themelook") {
+      const sel = S.top + r === S.sel, cur = S.themeView.look === i.id, n = S.themeRows.filter((t) => t.id !== "off" && themeShows(t, { look: i.id, type: "", busy: 0 })).length;
+      const row = `${sel ? "› " : "  "}${LOOK_ROWS.indexOf(i) + 1} ${fit((cur ? "● " : "  ") + i.name, 10)} ${fit(countText(n), 11)} ${fit(i.blurb, cols - 28)}`;
+      L.push(sel ? E.bgAmber + E.ink + E.bold + fit(row, cols) + E.reset : (cur ? E.amber : "") + row + E.reset);
+      continue;
+    }
+    if (i.kind === "themetype") {
+      const sel = S.top + r === S.sel, cur = S.themeView.type === i.id, n = S.top + r; // the busy row is first, so the list place is the number
+      const row = `${sel ? "› " : "  "}${n < 10 ? n : " "} ${fit((cur ? "● " : "  ") + i.name, 18)} ${fit(countText(i.scenes.length), 10)} ${fit(i.id ? i.scenes.map(shortName).join(", ") : "every type", cols - 35)}`;
+      L.push(sel ? E.bgAmber + E.ink + E.bold + fit(row, cols) + E.reset : (cur ? E.amber : "") + row + E.reset);
+      continue;
+    }
+    if (i.kind === "themebusy" || i.kind === "themespec") {
+      const sel = S.top + r === S.sel, [value, changed] = i.kind === "themebusy" ? [BUSY_LEVELS.map((b) => b === S.themeView.busy ? `[${b || "any"}]` : String(b || "any")).join("  "), S.themeView.busy !== 0] : specText(S, i);
+      const row = `${sel ? "› " : "  "}  ${fit(i.name, 7)}${fit(value, cols - 14)}${changed ? " •" : "  "}`;
       L.push(sel ? E.bgAmber + E.ink + E.bold + fit(row, cols) + E.reset : (changed ? E.amber : "") + row + E.reset);
       continue;
     }
@@ -572,12 +730,14 @@ export function renderFrame(S, cols, rows) {
   let detail = "";
   if (item && S.knob) detail = `${item.label}${item.options ? ": " + item.options.map((o) => o[1]).join(" / ") : ` from ${item.min} to ${item.max}`}`;
   else if (item && item.kind === "synth") detail = `${item.blurb}  (t: knobs)`;
-  else if (item && item.kind === "themefilter") { const n = scenes.filter((t) => t.id !== "off").length; detail = `${n} of ${S.themeRows.filter((t) => t.id !== "off").length} scenes listed: ${item.blurb}`; }
+  else if (item && (item.kind === "themelook" || item.kind === "themebusy")) detail = item.blurb;
+  else if (item && item.kind === "themetype") detail = item.id ? `${item.name}: ${item.scenes.map(shortName).join(", ")}` : "every type's scenes at this appearance and busy level, with no settings step";
+  else if (item && item.kind === "themespec") detail = item.id === "format" ? `${item.blurb}. Market: ${(S.themeSaved.kalshi && S.themeSaved.kalshi.market) || "Kalshi's most active"}` : item.blurb;
   else if (item && item.kind === "theme" && item.busy) detail = `${item.blurb}  ·  busy ${item.busy} of 5, shows in ${(item.looks || ["light", "dark"]).join(" and ")}`;
   else if (item) detail = item.kind === "teach" || item.kind === "setting" ? item.blurb : item.kind === "none" ? item.blurb : item.kind === "clip" ? `${item.file}  ${spark(item.peaks)}` : item.kind === "voice" ? `${modelName(S)} model  ${S.lines.map((l, k) => k === S.sample ? `[${k + 1} ${l.label}]` : `${k + 1} ${l.label}`).join("  ")}  ·  ${item.id}, ${item.blurb}` : `${item.blurb}`;
   L.push(E.dim + " " + fit(detail, cols - 1) + E.reset);
   L.push(" " + fit(S.msg || "", cols - 1));
-  const keys = S.editing ? "type the word   ⏎ keep   esc cancel" : S.searching ? "type to filter   ⏎ keep   esc clear" : S.groups[S.gi] === TEACH ? "↑↓ move  ⏎ change word  r record  space play it back  i teach it  R reset  q quit" : S.knob ? "↑↓ knob  -/+ change  ⏎ hear it  esc done  i install  q quit" : S.groups[S.gi] === SETTINGS ? "↑↓ move  -/+ change  ⏎ hear it / switch  i keep changes  r reset  q quit" : S.groups[S.gi] === THEMES ? (item && item.kind === "themefilter" ? "↑↓ move  -/+ change the filter  1-9 pick a listed scene  ←→ shelf  q quit" : "↑↓ move  ⏎ use this theme  1-9 pick by number  -/+ on Look, Type, Busy  ←→ shelf  q quit") : S.groups[S.gi] === VOICES ? `↑↓ move  ⏎ hear  1-${S.lines.length} line  a all  o original/tuned  i use it  b books  r reset  q quit` : "↑↓ move  ←→ shelf  / find  ⏎ play  1-4 put on event  p theme  i install  r reset  m mute  q quit";
+  const keys = S.editing ? "type the word   ⏎ keep   esc cancel" : S.searching ? "type to filter   ⏎ keep   esc clear" : S.groups[S.gi] === TEACH ? "↑↓ move  ⏎ change word  r record  space play it back  i teach it  R reset  q quit" : S.knob ? "↑↓ knob  -/+ change  ⏎ hear it  esc done  i install  q quit" : S.groups[S.gi] === SETTINGS ? "↑↓ move  -/+ change  ⏎ hear it / switch  i keep changes  r reset  q quit" : S.groups[S.gi] === THEMES ? THEME_KEYS[themeStepOf(S)] : S.groups[S.gi] === VOICES ? `↑↓ move  ⏎ hear  1-${S.lines.length} line  a all  o original/tuned  i use it  b books  r reset  q quit` : "↑↓ move  ←→ shelf  / find  ⏎ play  1-4 put on event  p theme  i install  r reset  m mute  q quit";
   L.push(E.dim + " " + fit(keys, cols - 1) + E.reset);
   return L.slice(0, rows);
 }
@@ -594,15 +754,22 @@ function settingText(S, row) {
   if (row.id === "effects") return [row.name, S.muted ? "muted" : "on", false];
   return [row.name, S.allQuiet ? "quiet (no speech, no sounds)" : "normal", false];
 }
-// a Themes filter row's value: its choices with the chosen one in brackets (Type starts one before the chosen one,
-// since there are more than fit), and whether it narrows the list
-function themeFilterText(S, row) {
-  const V = S.themeView, choices = themeChoices(S, row.id), k = choices.indexOf(V[row.id]);
-  const label = (c) => row.id === "type" ? c || "all" : row.id === "busy" ? (c ? String(c) : "any") : c;
-  const from = row.id === "type" ? Math.max(0, k - 1) : 0;
-  const shown = choices.slice(from).map((c, j) => from + j === k ? `[${label(c)}]` : label(c)).join("  ");
-  return [(from ? "… " : "") + shown, V[row.id] !== choices[0]];
+// a step-3 row's value, and whether it holds a setting of its own (not the scene's default)
+function specText(S, row) {
+  const cur = specScene(S);
+  if (row.id === "which") return [specScenes(S).map((t) => t.id === cur.id ? `[${shortName(t)}]` : shortName(t)).join("  "), false];
+  if (row.id === "format") { const f = formatOf(S); return [KALSHI_FORMATS.map((x) => x === f ? `[${x}]` : x).join("  "), f !== "chart"]; }
+  const sport = cur.id, teams = teamsOf(S, sport);
+  if (row.id === "home" || row.id === "away") {
+    const v = sideOf(S, sport, row.id), team = Array.isArray(teams) ? teams.find((t) => t.abbr === v) : null;
+    const note = teams === "loading" ? "  (getting ESPN's teams...)" : teams === "failed" ? "  (no team list from ESPN; - or + tries again)" : "";
+    return [`‹ ${v === undefined ? "scene's own" : `${v}${team ? `  ${team.name}` : ""}`} ›${note}`, v !== undefined];
+  }
+  const v = liveOf(S, sport);
+  return [v === undefined ? "simulated" : `live: ${v}'s real game`, v !== undefined];
 }
+const THEME_KEYS = { look: "↑↓ move  ⏎ or 1-3 choose  ←→ shelf  q quit", type: "↑↓ move  ⏎ or 1-9 choose  -/+ busy  ⌫ back  q quit",
+  spec: "↑↓ move  -/+ change  ⏎ on to the scenes  ⌫ back  q quit", scene: "↑↓ move  ⏎ use this theme  1-9 pick by number  ⌫ back  q quit" };
 function teachText(S, row) {
   const T = S.teach;
   if (row.id === "phrase") return ["Word", S.editing ? `${T.phrase}▏` : `"${T.phrase}"`, S.editing];
@@ -793,6 +960,10 @@ export async function runBoard(deps) {
       const cmds = settingsCommands(NG, g.from, g.to);
       if (cmds.length && deps.speakRun) deps.speakRun(cmds);
       return { cmds, skipped: g.skipped, to: g.to };
+    },
+    // ESPN's teams for one sport and league, for the Themes shelf's team rows; null when they can't be had
+    loadTeams: (sport, league, done) => {
+      Promise.resolve().then(() => (deps.loadTeams ? deps.loadTeams(sport, league) : null)).then((list) => { done(list); draw(); }, () => { done(null); draw(); });
     },
     save: (slots) => deps.saveBoard(slots),
     install: (slots) => deps.installSpec(slots, { project: deps.project }),

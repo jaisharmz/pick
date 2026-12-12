@@ -26,7 +26,7 @@ const THEME_FILE = join(SOUND_DIR, "theme"); // its theme code, present only whe
 const CLIPS_DIR = process.env.FNAF_CLIPS_DIR || join(homedir(), "Music", "fnaf-clips");
 // The Claude app's themes (the themes mod in ~/Documents/claude-mods): its built catalog lists the scenes, the
 // choice is one line every open session checks once a second, and the settings file holds the look, type and busy
-// filters with the mod's other options. pick's Themes shelf reads the catalog and writes the other two.
+// level with each type's own settings (teams, live games, Kalshi). pick's Themes shelf reads the catalog and writes the other two.
 const MODS_DIR = process.env.CLAUDE_MODS_DIR || join(HOME, "Documents", "claude-mods");
 const THEME_CATALOG = join(MODS_DIR, "themes", "catalog.json");
 const THEME_CHOICE = join(MODS_DIR, ".themes-choice");
@@ -510,16 +510,31 @@ function readThemes() {
   } catch { return null; } // no themes mod here, or not built yet (node src/build.mjs in it)
 }
 function setTheme(id) { writeFileSync(THEME_CHOICE, `${id}\n`); return id; }
-// look, type and busy go in the settings file at once, keeping its other keys (board.mjs reads and merges it)
+// every choice on the shelf goes in the settings file at once, one key at a time, keeping the rest (board.mjs merges it)
 function readThemeSettings() { return BOARD.readThemeSettings(THEME_SETTINGS); }
-function setThemeSettings(patch) { return BOARD.writeThemeSettings(THEME_SETTINGS, patch); }
+function setThemeSetting(keys, value) { return BOARD.writeThemeSetting(THEME_SETTINGS, keys, value); }
+// A sport's teams for the team rows, from ESPN's public list (the abbreviations the themes mod keys teams by), kept a
+// week in ~/.cache/fnaf-sounds/teams. Offline, an old copy still serves.
+const TEAMS_CACHE = join(homedir(), ".cache", "fnaf-sounds", "teams");
+async function loadTeams(sport, league) {
+  const file = join(TEAMS_CACHE, `${sport}-${league}.json`);
+  let cached = null;
+  try { cached = JSON.parse(readFileSync(file, "utf8")); if (Date.now() - statSync(file).mtimeMs < 7 * 86400000) return cached; } catch (e) { /* none yet */ }
+  try {
+    const res = await fetch(`https://site.api.espn.com/apis/site/v2/sports/${sport}/${league}/teams`, { signal: AbortSignal.timeout(8000) });
+    const list = (await res.json()).sports[0].leagues[0].teams.map(({ team }) => ({ abbr: team.abbreviation, name: team.displayName })).sort((a, b) => a.name.localeCompare(b.name));
+    mkdirSync(TEAMS_CACHE, { recursive: true });
+    writeFileSync(file, JSON.stringify(list));
+    return list;
+  } catch (e) { if (cached) return cached; throw e; }
+}
 
 async function cmdPick(args) {
   if (!process.stdin.isTTY || !process.stdout.isTTY) fail("pick needs an interactive terminal. Run it in Terminal, not through a pipe.");
   await BOARD.runBoard({
     NG, clipsDir: args.clips || CLIPS_DIR, soundDir: SOUND_DIR, muteFile: MUTE_FILE, project: args.project, quiet: args.quiet,
     loadBoard, loadStart, saveBoard, installSpec, renderTo, readVoices, setVoice, voiceSample, prepareVoices, voiceLines, readBookVoice, setBookVoice,
-    readSpeak, speakRun, eventGain, slotFile, recordTake, teach, readThemes, setTheme, readThemeSettings, setThemeSettings,
+    readSpeak, speakRun, eventGain, slotFile, recordTake, teach, readThemes, setTheme, readThemeSettings, setThemeSetting, loadTeams,
   });
 }
 
