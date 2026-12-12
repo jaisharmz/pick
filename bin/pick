@@ -1,0 +1,9 @@
+#!/bin/sh
+# pick: the board for Claude Code's sounds, voices and app themes. Linked into ~/.local/bin, so it runs from
+# anywhere. With no command it opens the board; with an installer command (pick status, pick install ...) it runs that.
+script="$HOME/Documents/pick/pick.mjs"
+node="$(command -v node || echo /opt/homebrew/bin/node)"
+case "$1" in
+  install|uninstall|preview|play|render|list|clips|status|mute|unmute|pick|board|help|-h|--help) exec "$node" "$script" "$@" ;;
+  *) exec "$node" "$script" pick "$@" ;;
+esac

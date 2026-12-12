@@ -1,0 +1,689 @@
+<title>Night Guard Sounds</title>
+<meta name="claude:viewport-fit-sides" content="cover">
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=IBM+Plex+Mono:wght@400;500&family=IBM+Plex+Sans:wght@400;500;600&family=Silkscreen:wght@400;700&family=VT323&display=swap">
+<style>
+:root {
+  /* Layout: the night guard's desk. The theme is four switches at the top,
+     the sounds are camera feeds below, and the power meter sits in the HUD. */
+  --bg: #0d0c0a;
+  --desk: #161410;
+  --inset: #100f0c;
+  --feed: #090b0a;
+  --line: #2c2821;
+  --line-strong: #40392e;
+  --fg: #ede6d4;
+  --dim: #a59c8d;
+  --faint: #716a5e;
+  --accent: #f0b03f;
+  --accent-ink: #1a1308;
+  --rec: #e4473a;
+  --good: #7cc46b;
+  --warn: #e2c24a;
+  --wave: rgba(240, 176, 63, 0.85);
+  --display: "Silkscreen", ui-monospace, monospace;
+  --hud: "VT323", ui-monospace, monospace;
+  --body: "IBM Plex Sans", system-ui, -apple-system, sans-serif;
+  --mono: "IBM Plex Mono", ui-monospace, SFMono-Regular, Menlo, monospace;
+  color-scheme: dark;
+}
+* { box-sizing: border-box; }
+html { background: var(--bg); }
+body { background: var(--bg); color: var(--fg); font-family: var(--body); font-size: 15px; line-height: 1.5; }
+body::before { content: ""; position: fixed; inset: 0 0 auto; height: env(safe-area-inset-top, 0px); z-index: 10; background: var(--bg); }
+.wrap { max-width: 1180px; margin: 0 auto; padding-left: max(16px, env(safe-area-inset-left, 0px)); padding-right: max(16px, env(safe-area-inset-right, 0px)); padding-block: 28px 56px; display: grid; gap: 32px; }
+button, select, input, textarea { font: inherit; color: inherit; }
+button { cursor: pointer; }
+:focus-visible { outline: 2px solid var(--accent); outline-offset: 2px; }
+h1, h2, h3 { margin: 0; text-wrap: balance; }
+p { margin: 0; }
+
+/* ---------- HUD ---------- */
+.hud { display: flex; flex-wrap: wrap; align-items: flex-end; justify-content: space-between; gap: 20px; padding-bottom: 22px; border-bottom: 1px solid var(--line); }
+.brand { display: grid; gap: 10px; min-width: 0; max-width: 640px; }
+.wordmark { font-family: var(--display); font-weight: 700; font-size: clamp(30px, 6vw, 46px); line-height: 1; letter-spacing: 0.03em; }
+.wordmark .bulb { color: var(--accent); text-shadow: 0 0 18px rgba(240, 176, 63, 0.45); }
+.lede { color: var(--dim); max-width: 62ch; }
+.lede strong { color: var(--fg); font-weight: 500; }
+.meter { font-family: var(--hud); font-size: 24px; line-height: 1.1; display: grid; gap: 4px; justify-items: end; }
+.meter b { font-weight: 400; color: var(--fg); }
+@media (max-width: 640px) { .meter { justify-items: start; } }
+.usage { display: flex; align-items: center; gap: 4px; }
+.usage i { width: 13px; height: 20px; background: var(--line); display: block; }
+.usage i.on:nth-child(2) { background: var(--good); }
+.usage i.on:nth-child(3) { background: var(--good); }
+.usage i.on:nth-child(4) { background: var(--warn); }
+.usage i.on:nth-child(5) { background: var(--rec); }
+.usage span { margin-right: 6px; color: var(--dim); }
+
+/* ---------- section heads ---------- */
+.head { display: flex; flex-wrap: wrap; align-items: baseline; justify-content: space-between; gap: 12px 20px; }
+.head h2 { font-family: var(--hud); font-weight: 400; font-size: 30px; letter-spacing: 0.04em; text-transform: uppercase; line-height: 1; }
+.seg { display: flex; flex-wrap: wrap; gap: 6px; }
+.seg button { background: transparent; border: 1px solid var(--line-strong); border-radius: 3px; padding: 5px 11px; font-size: 13.5px; color: var(--dim); }
+.seg button:hover { color: var(--fg); border-color: var(--faint); }
+.seg button[aria-pressed="true"] { background: var(--fg); color: var(--bg); border-color: var(--fg); }
+.sub { color: var(--dim); font-size: 14px; margin-top: 8px; }
+
+/* ---------- theme ---------- */
+.theme { background: var(--desk); border: 1px solid var(--line); border-radius: 6px; padding: 20px; display: grid; gap: 18px; }
+.slots { display: grid; grid-template-columns: repeat(4, minmax(0, 1fr)); gap: 12px; }
+@media (max-width: 980px) { .slots { grid-template-columns: repeat(2, minmax(0, 1fr)); } }
+@media (max-width: 560px) { .slots { grid-template-columns: minmax(0, 1fr); } }
+.slot { background: var(--inset); border: 1px solid var(--line); border-radius: 4px; padding: 12px; display: grid; gap: 8px; min-width: 0; }
+.slot-top { display: flex; align-items: baseline; justify-content: space-between; gap: 8px; }
+.slot-name { font-family: var(--hud); font-size: 24px; line-height: 1; letter-spacing: 0.05em; text-transform: uppercase; }
+.slot-hook { font-family: var(--mono); font-size: 11px; color: var(--faint); overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.slot-when { color: var(--dim); font-size: 13.5px; }
+.slot select { width: 100%; background: var(--desk); border: 1px solid var(--line-strong); border-radius: 3px; padding: 7px 8px; font-size: 14px; }
+.slot-foot { display: flex; align-items: center; justify-content: space-between; gap: 8px; }
+.len { font-family: var(--hud); font-size: 20px; color: var(--dim); font-variant-numeric: tabular-nums; }
+
+.btn { display: inline-flex; align-items: center; gap: 7px; border-radius: 3px; border: 1px solid var(--line-strong); background: transparent; padding: 6px 12px; font-size: 14px; line-height: 1.2; }
+.btn:hover { border-color: var(--faint); }
+.btn.go { background: var(--accent); color: var(--accent-ink); border-color: var(--accent); font-weight: 600; }
+.btn.go:hover { filter: brightness(1.08); }
+.btn.go.playing { background: var(--fg); border-color: var(--fg); }
+.btn svg { width: 12px; height: 12px; fill: currentColor; flex: none; }
+.btn:disabled { opacity: 0.45; cursor: default; }
+
+.install { border-top: 1px dashed var(--line-strong); padding-top: 16px; display: grid; gap: 10px; }
+.install h3 { font-size: 14px; font-weight: 600; letter-spacing: 0.06em; text-transform: uppercase; color: var(--dim); }
+.cmd-row { display: flex; gap: 8px; align-items: stretch; min-width: 0; }
+.cmd { flex: 1; min-width: 0; overflow-x: auto; background: var(--feed); border: 1px solid var(--line); border-radius: 3px; padding: 9px 12px; font-family: var(--mono); font-size: 13px; white-space: nowrap; color: var(--fg); }
+.cmd .p { color: var(--accent); user-select: none; }
+.note { color: var(--dim); font-size: 13.5px; max-width: 86ch; }
+.note code { font-family: var(--mono); font-size: 12.5px; color: var(--fg); }
+
+/* ---------- cameras ---------- */
+.lib { display: grid; gap: 16px; }
+.grid { display: grid; grid-template-columns: repeat(auto-fill, minmax(min(300px, 100%), 1fr)); gap: 14px; }
+.cam { background: var(--desk); border: 1px solid var(--line); border-radius: 6px; overflow: hidden; display: flex; flex-direction: column; min-width: 0; }
+.cam.in-theme { border-color: var(--line-strong); }
+.feed { position: relative; height: 96px; background: var(--feed); border-bottom: 1px solid var(--line); overflow: hidden; }
+.feed canvas { position: absolute; inset: 0; width: 100%; height: 100%; }
+.feed::after { content: ""; position: absolute; inset: 0; pointer-events: none; background: repeating-linear-gradient(to bottom, rgba(255, 255, 255, 0.035) 0 1px, transparent 1px 3px); }
+.feed .label { position: absolute; left: 10px; top: 6px; font-family: var(--hud); font-size: 18px; line-height: 1; color: var(--fg); display: flex; align-items: center; gap: 6px; text-shadow: 0 1px 0 #000; max-width: calc(100% - 20px); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.feed .dot { width: 8px; height: 8px; border-radius: 50%; background: var(--faint); flex: none; }
+.cam.playing .feed .dot { background: var(--rec); animation: rec 1s steps(2, start) infinite; }
+@keyframes rec { to { visibility: hidden; } }
+.feed .flen { position: absolute; right: 10px; bottom: 5px; font-family: var(--hud); font-size: 18px; line-height: 1; color: var(--dim); font-variant-numeric: tabular-nums; }
+.feed .ph { position: absolute; top: 0; bottom: 0; width: 2px; left: 0; background: var(--fg); opacity: 0; pointer-events: none; }
+.cam.playing .feed .ph { opacity: 0.9; }
+.cam-body { padding: 12px 14px 14px; display: grid; gap: 10px; }
+.cam-title { display: flex; align-items: baseline; justify-content: space-between; gap: 10px; }
+.cam-title h3 { font-size: 16px; font-weight: 600; line-height: 1.3; }
+.tag { font-family: var(--mono); font-size: 11px; color: var(--dim); border: 1px solid var(--line-strong); border-radius: 3px; padding: 1px 6px; white-space: nowrap; }
+.blurb { color: var(--dim); font-size: 13.5px; }
+.cam-actions { display: flex; flex-wrap: wrap; align-items: center; gap: 8px; }
+.chips { display: flex; flex-wrap: wrap; gap: 4px; align-items: center; }
+.chips .k { font-size: 12px; color: var(--faint); margin-right: 2px; }
+.chip { border: 1px solid var(--line-strong); background: transparent; border-radius: 3px; padding: 2px 7px; font-size: 12px; color: var(--dim); }
+.chip:hover { color: var(--fg); }
+.chip[aria-pressed="true"] { background: var(--accent); border-color: var(--accent); color: var(--accent-ink); font-weight: 600; }
+
+.knobs { border-top: 1px dashed var(--line-strong); padding-top: 12px; display: grid; gap: 12px; }
+.knob-grid { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 10px 14px; }
+@media (max-width: 380px) { .knob-grid { grid-template-columns: minmax(0, 1fr); } }
+.knob { display: grid; gap: 3px; min-width: 0; font-size: 12.5px; }
+.knob .row { display: flex; justify-content: space-between; gap: 6px; color: var(--dim); }
+.knob output { font-family: var(--mono); font-size: 11.5px; color: var(--fg); font-variant-numeric: tabular-nums; }
+.knob input[type="range"] { width: 100%; accent-color: var(--accent); margin: 0; }
+.knob select { width: 100%; background: var(--inset); border: 1px solid var(--line-strong); border-radius: 3px; padding: 4px 6px; font-size: 13px; }
+.knob.wide { grid-column: 1 / -1; }
+.knob textarea { width: 100%; min-height: 64px; resize: vertical; background: var(--inset); border: 1px solid var(--line-strong); border-radius: 3px; padding: 6px 8px; font-family: var(--mono); font-size: 12px; line-height: 1.5; }
+.knob .hint { color: var(--faint); font-size: 11.5px; }
+.spec-box { display: grid; gap: 4px; }
+.spec { width: 100%; height: 110px; display: block; background: var(--feed); border: 1px solid var(--line); border-radius: 3px; }
+.spec-cap { display: flex; justify-content: space-between; font-family: var(--mono); font-size: 11px; color: var(--faint); }
+.knob-actions { display: flex; flex-wrap: wrap; gap: 8px; }
+
+/* ---------- how it works ---------- */
+.how { border-top: 1px solid var(--line); padding-top: 24px; display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 24px; }
+@media (max-width: 860px) { .how { grid-template-columns: minmax(0, 1fr); } }
+.how h3 { font-family: var(--hud); font-weight: 400; font-size: 24px; letter-spacing: 0.04em; text-transform: uppercase; margin-bottom: 6px; }
+.how p { color: var(--dim); font-size: 14px; max-width: 62ch; }
+.how p + p { margin-top: 8px; }
+.how code { font-family: var(--mono); font-size: 12.5px; color: var(--fg); }
+.fine { color: var(--faint); font-size: 12.5px; }
+
+/* ---------- power out ---------- */
+.blackout { position: fixed; inset: 0; z-index: 20; background: #000; display: grid; place-items: center; padding: 24px max(16px, env(safe-area-inset-right, 0px)) 24px max(16px, env(safe-area-inset-left, 0px)); text-align: center; }
+.blackout .box { display: grid; gap: 14px; justify-items: center; }
+.blackout .big { font-family: var(--display); font-size: clamp(28px, 7vw, 54px); color: var(--fg); letter-spacing: 0.04em; }
+.blackout p { color: var(--dim); max-width: 44ch; }
+
+@media (prefers-reduced-motion: reduce) {
+  .cam.playing .feed .dot { animation: none; }
+}
+</style>
+
+<div class="wrap">
+  <header class="hud">
+    <div class="brand">
+      <h1 class="wordmark">NIGHT GU<span class="bulb">A</span>RD</h1>
+      <p class="lede"><strong>Five Nights at Freddy's sounds for Claude Code.</strong> Pick a sound for each of the four moments Claude Code can signal, tune it, and install the set with one command. Every sound is synthesized here in the page; none comes from the games.</p>
+    </div>
+    <div class="meter" aria-live="polite">
+      <div>Power left: <b id="power">99</b>%</div>
+      <div class="usage" id="usage" aria-label="Usage"><span>Usage:</span><i class="on"></i><i></i><i></i><i></i></div>
+    </div>
+  </header>
+
+  <section class="theme" aria-labelledby="theme-h">
+    <div>
+      <div class="head">
+        <h2 id="theme-h">Your theme</h2>
+        <div class="seg" id="presets" role="group" aria-label="Preset themes"></div>
+      </div>
+      <p class="sub" id="preset-blurb"></p>
+    </div>
+    <div class="slots" id="slots"></div>
+    <div class="install">
+      <h3>Install on your Mac</h3>
+      <div class="cmd-row">
+        <div class="cmd" id="cmd" tabindex="0"></div>
+        <button class="btn" id="copy" type="button">Copy</button>
+      </div>
+      <p class="note">This renders the four sounds into <code>~/.claude/sounds/fnaf</code> and adds one hook per event to <code>~/.claude/settings.json</code>, next to any hooks already there. Swap <code>install</code> for <code>preview</code> to hear the set first. Add <code>--project</code> to install for one repo, or <code>--use reply=~/clip.mp3</code> to play your own file on an event. <code>mute</code>, <code>unmute</code> and <code>uninstall</code> do what they say.</p>
+    </div>
+  </section>
+
+  <section class="lib" aria-labelledby="lib-h">
+    <div class="head">
+      <h2 id="lib-h">Cameras</h2>
+      <div class="seg" id="filters" role="group" aria-label="Show"></div>
+    </div>
+    <div class="grid" id="grid"></div>
+  </section>
+
+  <section class="how" aria-label="How it works">
+    <div>
+      <h3>Recipes, not recordings</h3>
+      <p>Each sound is a short program: a few numbers go in and the same samples come out. The page and the installer run the same <code>engine.js</code>, so the sound you tune here is the sound your terminal plays. Same knobs, same take, same audio.</p>
+      <p>The knobs under each camera are that sound's numbers. <em>Take</em> reseeds anything random, such as where the pots land in the kitchen.</p>
+    </div>
+    <div>
+      <h3>Three real tunes</h3>
+      <p>The music boxes play public-domain melodies: Bizet's Toreador March (1875) for the power outage, Henry Clay Work's My Grandfather's Clock (1876) for the Prize Corner, and Pop Goes the Weasel for the box running out. Each note is a struck steel tine, whose overtones sit at 6.27 and 17.55 times the pitch.</p>
+      <p>The notes come from the published scores: Bizet's own (Schirmer's 1895 edition, engraved by the Mutopia Project) and Work's 1876 sheet music. To play anything else, choose <em>Your notes</em>: <code>C5 D5:.75 C5:.25 A4</code> is a pitch and a length in beats, <code>r</code> is a rest, and <code>F3+C4</code> is a chord.</p>
+    </div>
+    <div>
+      <h3>Voices from four resonances</h3>
+      <p>Balloon Boy, Freddy's laugh and the 6 AM kids are formant synthesis: a buzz at the voice's pitch, shaped by four moving filters at the frequencies of each vowel. It is the model early speech chips used, which suits a toy robot.</p>
+      <p class="fine">Unofficial fan project. Five Nights at Freddy's and its characters belong to Scott Cawthon.</p>
+    </div>
+  </section>
+</div>
+
+<div class="blackout" id="blackout" hidden>
+  <div class="box">
+    <div class="big">POWER OUT</div>
+    <p>You used it all. Somebody is humming in the left doorway.</p>
+    <button class="btn go" id="restore" type="button">Restore power</button>
+  </div>
+</div>
+
+<script src="engine.js"></script>
+<script>
+(function () {
+  "use strict";
+  const NG = window.NightGuard;
+  const $ = (s, el) => (el || document).querySelector(s);
+  const CLI = "node ~/Documents/pick/pick.mjs";
+  const KEY = "night-guard-v1";
+  const PLAY_ICON = '<svg viewBox="0 0 12 12" aria-hidden="true"><path d="M2 1l9 5-9 5z"/></svg>';
+  const STOP_ICON = '<svg viewBox="0 0 12 12" aria-hidden="true"><path d="M2 2h8v8H2z"/></svg>';
+
+  function el(tag, attrs, kids) {
+    const e = document.createElement(tag);
+    for (const k in attrs || {}) {
+      if (k === "text") e.textContent = attrs[k];
+      else if (k === "html") e.innerHTML = attrs[k];
+      else if (k.startsWith("on")) e.addEventListener(k.slice(2), attrs[k]);
+      else if (attrs[k] !== false && attrs[k] != null) e.setAttribute(k, attrs[k] === true ? "" : attrs[k]);
+    }
+    (kids || []).forEach((c) => c && e.appendChild(typeof c === "string" ? document.createTextNode(c) : c));
+    return e;
+  }
+
+  // ---------- state ----------
+  const state = { params: {}, slots: {}, preset: "night1", power: 99, filter: "all" };
+  function applyPreset(id) {
+    const pr = NG.PRESETS.find((p) => p.id === id);
+    if (!pr) return;
+    for (const e of NG.EVENTS) {
+      const s = pr.slots[e.key];
+      state.slots[e.key] = s ? s.id : null;
+      if (s) state.params[s.id] = Object.assign({}, s.p || {});
+    }
+    state.preset = id;
+  }
+  function load() {
+    applyPreset("night1");
+    try {
+      const saved = JSON.parse(localStorage.getItem(KEY) || "null");
+      if (saved && saved.slots) {
+        for (const e of NG.EVENTS) { const v = saved.slots[e.key]; state.slots[e.key] = v && NG.BY_ID[v] ? v : null; }
+        for (const id in saved.params || {}) if (NG.BY_ID[id]) state.params[id] = saved.params[id];
+        state.preset = NG.PRESETS.some((p) => p.id === saved.preset) ? saved.preset : null;
+        if (saved.power > 0 && saved.power <= 99) state.power = saved.power;
+        if (["all", "1", "2", "theme"].includes(saved.filter)) state.filter = saved.filter;
+        // a preset is its definition, so a saved preset reloads from it and matches its install command
+        if (state.preset) applyPreset(state.preset);
+      }
+    } catch (e) { /* storage blocked: start from Night 1 */ }
+  }
+  function save() {
+    try { localStorage.setItem(KEY, JSON.stringify(state)); } catch (e) { /* not kept */ }
+  }
+  const inTheme = (id) => NG.EVENTS.some((e) => state.slots[e.key] === id);
+
+  // ---------- rendering ----------
+  const cache = new Map();
+  const keyOf = (id) => JSON.stringify(NG.resolve(id, state.params[id] || {}));
+  function rendered(id) {
+    const key = keyOf(id), c = cache.get(id);
+    if (c && c.key === key) return c.r;
+    const r = NG.render(id, state.params[id] || {});
+    cache.set(id, { key, r });
+    return r;
+  }
+  const fresh = (id) => { const c = cache.get(id); return c && c.key === keyOf(id) ? c.r : null; };
+  const queue = [];
+  let pumping = false;
+  function want(id) { if (!queue.includes(id)) queue.push(id); if (!pumping) { pumping = true; setTimeout(step, 20); } }
+  function step() {
+    const id = queue.shift();
+    if (id) paint(id, rendered(id));
+    if (queue.length) setTimeout(step, 0); else pumping = false;
+  }
+
+  // ---------- audio ----------
+  let ac = null;
+  const live = new Map();
+  function audio() {
+    if (!ac) ac = new (window.AudioContext || window.webkitAudioContext)();
+    if (ac.state === "suspended") ac.resume();
+    return ac;
+  }
+  function play(id, r, quiet) {
+    const a = audio();
+    stop(id);
+    r = r || rendered(id);
+    const buf = a.createBuffer(1, r.data.length, r.sr);
+    buf.getChannelData(0).set(r.data);
+    const src = a.createBufferSource();
+    src.buffer = buf;
+    src.connect(a.destination);
+    src.start();
+    const rec = { src, t0: a.currentTime, dur: r.seconds };
+    live.set(id, rec);
+    src.onended = () => { if (live.get(id) === rec) { live.delete(id); showPlaying(); } };
+    showPlaying();
+    if (!quiet) drain(r.seconds);
+    if (!raf) raf = requestAnimationFrame(tick);
+  }
+  function stop(id) {
+    const l = live.get(id);
+    if (!l) return;
+    live.delete(id);
+    try { l.src.stop(); } catch (e) { /* already ended */ }
+    showPlaying();
+  }
+  function toggle(id) { if (live.has(id)) stop(id); else play(id); }
+  let raf = 0;
+  function tick() {
+    raf = 0;
+    if (!ac || !live.size) return;
+    live.forEach((l, id) => {
+      const card = cards[id];
+      if (card) card.ph.style.left = Math.min(100, ((ac.currentTime - l.t0) / l.dur) * 100) + "%";
+    });
+    raf = requestAnimationFrame(tick);
+  }
+  function showPlaying() {
+    for (const id in cards) {
+      const on = live.has(id), c = cards[id];
+      c.root.classList.toggle("playing", on);
+      c.play.classList.toggle("playing", on);
+      c.play.innerHTML = (on ? STOP_ICON : PLAY_ICON) + (on ? "Stop" : "Play");
+      c.play.setAttribute("aria-label", (on ? "Stop " : "Play ") + NG.BY_ID[id].name);
+    }
+    NG.EVENTS.forEach((e) => {
+      const b = slotEls[e.key] && slotEls[e.key].play, id = state.slots[e.key];
+      if (!b) return;
+      const on = id && live.has(id);
+      b.classList.toggle("playing", !!on);
+      b.innerHTML = (on ? STOP_ICON : PLAY_ICON) + (on ? "Stop" : "Play");
+    });
+    const lit = Math.min(4, 1 + live.size);
+    Array.from($("#usage").querySelectorAll("i")).forEach((i, k) => i.classList.toggle("on", k < lit));
+  }
+
+  // ---------- power ----------
+  function showPower() { $("#power").textContent = Math.max(0, state.power); }
+  function drain(seconds) {
+    state.power -= Math.max(1, Math.round(seconds / 2));
+    if (state.power <= 0) { state.power = 0; blackout(); }
+    showPower();
+    save();
+  }
+  function blackout() {
+    Array.from(live.keys()).forEach(stop);
+    $("#blackout").hidden = false;
+    $("#restore").focus();
+    setTimeout(() => play("__out", NG.render("powerout", { tune: "on", winddown: 2 }), true), 60);
+  }
+  function restore() {
+    stop("__out");
+    $("#blackout").hidden = true;
+    state.power = 99;
+    showPower();
+    save();
+  }
+  $("#restore").addEventListener("click", restore);
+  document.addEventListener("keydown", (e) => { if (e.key === "Escape" && !$("#blackout").hidden) restore(); });
+
+  // ---------- drawing ----------
+  const css = getComputedStyle(document.documentElement);
+  const tok = (n) => css.getPropertyValue(n).trim();
+  function fit(canvas) {
+    const dpr = window.devicePixelRatio || 1, w = canvas.clientWidth, h = canvas.clientHeight;
+    if (!w || !h) return null;
+    canvas.width = Math.round(w * dpr); canvas.height = Math.round(h * dpr);
+    const g = canvas.getContext("2d");
+    g.setTransform(dpr, 0, 0, dpr, 0, 0);
+    return { g, w, h };
+  }
+  function drawWave(canvas, data) {
+    const f = fit(canvas);
+    if (!f) return;
+    const { g, w, h } = f, mid = h / 2 + 6, amp = (h / 2 - 12), cols = Math.floor(w), step = data.length / cols;
+    g.clearRect(0, 0, w, h);
+    g.fillStyle = tok("--wave");
+    for (let x = 0; x < cols; x++) {
+      let mn = 0, mx = 0;
+      const a = Math.floor(x * step), b = Math.min(data.length, Math.floor((x + 1) * step));
+      for (let i = a; i < b; i++) { const v = data[i]; if (v < mn) mn = v; if (v > mx) mx = v; }
+      g.fillRect(x, mid - mx * amp, 1, Math.max(1, (mx - mn) * amp));
+    }
+  }
+  function fft(re, im) {
+    const n = re.length;
+    for (let i = 1, j = 0; i < n; i++) {
+      let bit = n >> 1;
+      for (; j & bit; bit >>= 1) j ^= bit;
+      j ^= bit;
+      if (i < j) { [re[i], re[j]] = [re[j], re[i]]; [im[i], im[j]] = [im[j], im[i]]; }
+    }
+    for (let len = 2; len <= n; len <<= 1) {
+      const ang = -2 * Math.PI / len, wr = Math.cos(ang), wi = Math.sin(ang);
+      for (let i = 0; i < n; i += len) {
+        let cr = 1, ci = 0;
+        for (let k = 0; k < len / 2; k++) {
+          const ar = re[i + k], ai = im[i + k], br = re[i + k + len / 2], bi = im[i + k + len / 2];
+          const tr = br * cr - bi * ci, ti = br * ci + bi * cr;
+          re[i + k] = ar + tr; im[i + k] = ai + ti; re[i + k + len / 2] = ar - tr; im[i + k + len / 2] = ai - ti;
+          const nr = cr * wr - ci * wi; ci = cr * wi + ci * wr; cr = nr;
+        }
+      }
+    }
+  }
+  const STOPS = [[9, 11, 10], [58, 31, 18], [168, 84, 28], [240, 176, 63], [255, 243, 214]];
+  function heat(t) {
+    t = Math.max(0, Math.min(1, t)) * (STOPS.length - 1);
+    const i = Math.min(STOPS.length - 2, Math.floor(t)), u = t - i, a = STOPS[i], b = STOPS[i + 1];
+    return [a[0] + (b[0] - a[0]) * u, a[1] + (b[1] - a[1]) * u, a[2] + (b[2] - a[2]) * u];
+  }
+  function drawSpec(canvas, r, fmax) {
+    const dpr = window.devicePixelRatio || 1, w = Math.max(1, Math.floor(canvas.clientWidth)), h = Math.max(1, Math.floor(canvas.clientHeight));
+    canvas.width = w; canvas.height = h;
+    const g = canvas.getContext("2d"), img = g.createImageData(w, h);
+    const N = 1024, data = r.data, hop = Math.max(1, (data.length - N) / w);
+    const re = new Float32Array(N), im = new Float32Array(N), bins = Math.floor(fmax / (r.sr / N));
+    for (let x = 0; x < w; x++) {
+      const at = Math.floor(x * hop);
+      for (let i = 0; i < N; i++) { re[i] = (data[at + i] || 0) * (0.5 - 0.5 * Math.cos(2 * Math.PI * i / (N - 1))); im[i] = 0; }
+      fft(re, im);
+      for (let y = 0; y < h; y++) {
+        const k = Math.max(1, Math.round((1 - y / (h - 1)) * bins));
+        const mag = Math.sqrt(re[k] * re[k] + im[k] * im[k]);
+        const db = 20 * Math.log10(mag + 1e-9);
+        const c = heat((db + 60) / 75);
+        const o = (y * w + x) * 4;
+        img.data[o] = c[0]; img.data[o + 1] = c[1]; img.data[o + 2] = c[2]; img.data[o + 3] = 255;
+      }
+    }
+    g.putImageData(img, 0, 0);
+    void dpr;
+  }
+  function paint(id, r) {
+    const c = cards[id];
+    if (c) {
+      drawWave(c.canvas, r.data);
+      c.len.textContent = r.seconds.toFixed(1) + " s";
+      if (c.spec && !c.knobs.hidden) drawSpec(c.spec, r, 6000);
+    }
+    NG.EVENTS.forEach((e) => { if (state.slots[e.key] === id && slotEls[e.key]) slotEls[e.key].len.textContent = r.seconds.toFixed(1) + " s"; });
+  }
+
+  // ---------- theme ----------
+  const slotEls = {};
+  function soundOptions(sel, current) {
+    sel.innerHTML = "";
+    sel.appendChild(el("option", { value: "", text: "Off" }));
+    [1, 2].forEach((game) => {
+      const grp = el("optgroup", { label: "FNAF " + game });
+      NG.SOUNDS.filter((s) => s.game === game).forEach((s) => grp.appendChild(el("option", { value: s.id, text: s.name })));
+      sel.appendChild(grp);
+    });
+    sel.value = current || "";
+  }
+  function buildTheme() {
+    const pre = $("#presets");
+    NG.PRESETS.forEach((p) => pre.appendChild(el("button", { type: "button", "data-preset": p.id, text: p.name, onclick: () => {
+      applyPreset(p.id);
+      NG.SOUNDS.forEach((s) => { if (cards[s.id] && cards[s.id].built) rebuildKnobs(s.id); });
+      NG.EVENTS.forEach((e) => state.slots[e.key] && want(state.slots[e.key]));
+      refreshTheme(); save();
+    } })));
+    const box = $("#slots");
+    NG.EVENTS.forEach((e) => {
+      const sel = el("select", { id: "slot-" + e.key, "aria-label": e.label + " sound" });
+      soundOptions(sel, state.slots[e.key]);
+      sel.addEventListener("change", () => { state.slots[e.key] = sel.value || null; state.preset = null; if (sel.value) want(sel.value); refreshTheme(); save(); });
+      const playBtn = el("button", { class: "btn go", type: "button", html: PLAY_ICON + "Play", onclick: () => { const id = state.slots[e.key]; if (id) toggle(id); } });
+      const len = el("span", { class: "len", text: "" });
+      box.appendChild(el("div", { class: "slot" }, [
+        el("div", { class: "slot-top" }, [el("span", { class: "slot-name", text: e.label }), el("span", { class: "slot-hook", text: e.hook, title: "Claude Code hook event" })]),
+        el("p", { class: "slot-when", text: e.when }),
+        sel,
+        el("div", { class: "slot-foot" }, [playBtn, len]),
+      ]));
+      slotEls[e.key] = { sel, play: playBtn, len };
+    });
+    $("#copy").addEventListener("click", () => {
+      const text = $("#cmd").dataset.cmd, btn = $("#copy");
+      const done = (ok) => { btn.textContent = ok ? "Copied" : "Select and copy"; setTimeout(() => { btn.textContent = "Copy"; }, 1600); };
+      try {
+        navigator.clipboard.writeText(text).then(() => done(true), () => { selectCmd(); done(false); });
+      } catch (err) { selectCmd(); done(false); }
+    });
+  }
+  function selectCmd() { const r = document.createRange(); r.selectNodeContents($("#cmd")); const s = getSelection(); s.removeAllRanges(); s.addRange(r); }
+  function themeCode() {
+    if (state.preset) return state.preset;
+    const slots = {};
+    NG.EVENTS.forEach((e) => { const id = state.slots[e.key]; if (id) slots[e.key] = { id, p: state.params[id] || {} }; });
+    return NG.encodeTheme(slots);
+  }
+  function refreshTheme() {
+    Array.from($("#presets").children).forEach((b) => b.setAttribute("aria-pressed", String(b.dataset.preset === state.preset)));
+    const pr = NG.PRESETS.find((p) => p.id === state.preset);
+    $("#preset-blurb").textContent = pr ? pr.blurb : "Your own mix. The install command below carries every knob you changed.";
+    NG.EVENTS.forEach((e) => {
+      const s = slotEls[e.key], id = state.slots[e.key];
+      s.sel.value = id || "";
+      s.play.disabled = !id;
+      const r = id && fresh(id);
+      s.len.textContent = id ? (r ? r.seconds.toFixed(1) + " s" : "…") : "";
+    });
+    const cmd = CLI + " install " + themeCode();
+    const c = $("#cmd");
+    c.dataset.cmd = cmd;
+    c.innerHTML = "";
+    c.appendChild(el("span", { class: "p", text: "$ " }));
+    c.appendChild(document.createTextNode(cmd));
+    for (const id in cards) {
+      const card = cards[id];
+      card.root.classList.toggle("in-theme", inTheme(id));
+      card.chips.forEach((b) => b.setAttribute("aria-pressed", String(state.slots[b.dataset.ev] === id)));
+    }
+    applyFilter();
+    showPlaying();
+  }
+
+  // ---------- cameras ----------
+  const cards = {};
+  function fmt(d, v) {
+    if (d.unit === "st") return (v > 0 ? "+" : "") + v + " st";
+    if (d.unit === "x") return Number(v).toFixed(2) + "×";
+    if (d.unit === "s") return Number(v).toFixed(d.step < 0.1 ? 2 : 1) + " s";
+    if (d.unit === "bpm") return v + " bpm";
+    if (d.unit === "/s") return Number(v).toFixed(1) + "/s";
+    if (d.unit === "pct") return (v > 0 ? "+" : "") + Math.round(v * 100) + "%";
+    if (d.max === 1 && d.step < 1) return Math.round(v * 100) + "%";
+    return String(v);
+  }
+  function setParam(id, k, v) {
+    const merged = Object.assign({}, NG.resolve(id, state.params[id] || {}), { [k]: v });
+    state.params[id] = NG.diff(id, merged);
+    if (inTheme(id)) state.preset = null;
+  }
+  let tuneTimer = 0;
+  function retune(id, andPlay) {
+    clearTimeout(tuneTimer);
+    const go = () => { const r = rendered(id); paint(id, r); refreshTheme(); save(); if (andPlay) play(id); };
+    if (andPlay) go(); else tuneTimer = setTimeout(go, 160);
+  }
+  function buildKnobs(id) {
+    const c = cards[id], p = NG.resolve(id, state.params[id] || {});
+    const grid = el("div", { class: "knob-grid" });
+    const notesWrap = [];
+    NG.paramsOf(id).forEach((d) => {
+      const fid = "k-" + id + "-" + d.k;
+      let input, out = null, wrap;
+      if (d.options) {
+        input = el("select", { id: fid });
+        d.options.forEach((o) => input.appendChild(el("option", { value: o[0], text: o[1] })));
+        input.value = p[d.k];
+        input.addEventListener("change", () => {
+          setParam(id, d.k, input.value);
+          if (d.k === "tune") notesWrap.forEach((n) => { n.hidden = input.value !== "custom"; });
+          retune(id, true);
+        });
+        wrap = el("label", { class: "knob", for: fid }, [el("span", { class: "row" }, [el("span", { text: d.label })]), input]);
+      } else if (d.text) {
+        input = el("textarea", { id: fid, spellcheck: "false" });
+        input.value = p[d.k];
+        input.addEventListener("input", () => { setParam(id, d.k, input.value); retune(id, false); });
+        wrap = el("label", { class: "knob wide", for: fid }, [
+          el("span", { class: "row" }, [el("span", { text: d.label })]), input,
+          el("span", { class: "hint", text: "Pitch and length in beats, such as A4:1.5. r is a rest, F3+C4 a chord, | is ignored." }),
+        ]);
+        wrap.hidden = p.tune !== "custom";
+        notesWrap.push(wrap);
+      } else {
+        input = el("input", { id: fid, type: "range", min: d.min, max: d.max, step: d.step });
+        input.value = p[d.k];
+        out = el("output", { for: fid, text: fmt(d, p[d.k]) });
+        input.addEventListener("input", () => { const v = Number(input.value); out.textContent = fmt(d, v); setParam(id, d.k, v); retune(id, false); });
+        input.addEventListener("change", () => retune(id, true));
+        wrap = el("label", { class: "knob", for: fid }, [el("span", { class: "row" }, [el("span", { text: d.label }), out]), input]);
+      }
+      grid.appendChild(wrap);
+    });
+    const spec = el("canvas", { class: "spec", role: "img", "aria-label": "Spectrogram of " + NG.BY_ID[id].name });
+    const specBox = el("div", { class: "spec-box" }, [spec, el("div", { class: "spec-cap" }, [el("span", { text: "time →" }), el("span", { text: "0 to 6 kHz" })])]);
+    const actions = el("div", { class: "knob-actions" }, [
+      el("button", { class: "btn", type: "button", text: "New take", onclick: () => { setParam(id, "take", 1 + Math.floor(Math.random() * 40)); rebuildKnobs(id); retune(id, true); } }),
+      el("button", { class: "btn", type: "button", text: "Reset knobs", onclick: () => { state.params[id] = {}; if (inTheme(id)) state.preset = null; rebuildKnobs(id); retune(id, false); } }),
+    ]);
+    c.knobs.innerHTML = "";
+    c.knobs.appendChild(grid);
+    c.knobs.appendChild(specBox);
+    c.knobs.appendChild(actions);
+    c.spec = spec;
+    c.built = true;
+  }
+  function rebuildKnobs(id) {
+    const c = cards[id];
+    if (!c.built) return;
+    buildKnobs(id);
+    if (!c.knobs.hidden) { const r = fresh(id); if (r) drawSpec(c.spec, r, 6000); else want(id); }
+  }
+  function buildCard(s) {
+    const canvas = el("canvas", { "aria-hidden": "true" });
+    const len = el("span", { class: "flen", text: "" });
+    const ph = el("div", { class: "ph" });
+    const feed = el("div", { class: "feed" }, [canvas, el("span", { class: "label" }, [el("span", { class: "dot" }), s.cam]), len, ph]);
+    const playBtn = el("button", { class: "btn go", type: "button", html: PLAY_ICON + "Play", "aria-label": "Play " + s.name, onclick: () => toggle(s.id) });
+    const knobs = el("div", { class: "knobs", id: "knobs-" + s.id, hidden: true });
+    const knobBtn = el("button", { class: "btn", type: "button", text: "Knobs", "aria-expanded": "false", "aria-controls": "knobs-" + s.id });
+    knobBtn.addEventListener("click", () => {
+      const open = knobs.hidden;
+      if (open && !cards[s.id].built) buildKnobs(s.id);
+      knobs.hidden = !open;
+      knobBtn.setAttribute("aria-expanded", String(open));
+      if (open) { const r = fresh(s.id); if (r) drawSpec(cards[s.id].spec, r, 6000); else want(s.id); }
+    });
+    const chips = NG.EVENTS.map((e) => el("button", { class: "chip", type: "button", "data-ev": e.key, "aria-pressed": "false", title: "Play on " + e.label + ": " + e.when.toLowerCase(), text: e.label, onclick: () => {
+      state.slots[e.key] = state.slots[e.key] === s.id ? null : s.id;
+      state.preset = null;
+      refreshTheme(); save();
+    } }));
+    const root = el("article", { class: "cam", "data-id": s.id }, [
+      feed,
+      el("div", { class: "cam-body" }, [
+        el("div", { class: "cam-title" }, [el("h3", { text: s.name }), el("span", { class: "tag", text: "FNAF " + s.game })]),
+        el("p", { class: "blurb", text: s.blurb }),
+        el("div", { class: "cam-actions" }, [playBtn, knobBtn]),
+        el("div", { class: "chips" }, [el("span", { class: "k", text: "Use for" })].concat(chips)),
+        knobs,
+      ]),
+    ]);
+    cards[s.id] = { root, canvas, len, ph, play: playBtn, knobs, chips, built: false, spec: null };
+    return root;
+  }
+  const FILTERS = [["all", "All"], ["1", "FNAF 1"], ["2", "FNAF 2"], ["theme", "In your theme"]];
+  function applyFilter() {
+    Array.from($("#filters").children).forEach((b) => b.setAttribute("aria-pressed", String(b.dataset.f === state.filter)));
+    NG.SOUNDS.forEach((s) => {
+      const show = state.filter === "all" || (state.filter === "theme" ? inTheme(s.id) : String(s.game) === state.filter);
+      cards[s.id].root.hidden = !show;
+    });
+  }
+  function buildLibrary() {
+    const f = $("#filters");
+    FILTERS.forEach(([k, label]) => f.appendChild(el("button", { type: "button", "data-f": k, text: label, onclick: () => { state.filter = k; applyFilter(); save(); redrawVisible(); } })));
+    const grid = $("#grid");
+    NG.SOUNDS.forEach((s) => grid.appendChild(buildCard(s)));
+  }
+  function redrawVisible() {
+    NG.SOUNDS.forEach((s) => { const r = fresh(s.id); if (r && !cards[s.id].root.hidden) paint(s.id, r); });
+  }
+  let resizeTimer = 0;
+  window.addEventListener("resize", () => { clearTimeout(resizeTimer); resizeTimer = setTimeout(redrawVisible, 150); });
+
+  // ---------- start ----------
+  load();
+  buildLibrary();
+  buildTheme();
+  refreshTheme();
+  showPower();
+  NG.EVENTS.forEach((e) => state.slots[e.key] && want(state.slots[e.key]));
+  NG.SOUNDS.forEach((s) => want(s.id));
+})();
+</script>

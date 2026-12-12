@@ -1,0 +1,3 @@
+#!/bin/sh
+# fnaf-sounds: this repo's old name, kept so anything that still calls it works. Same as pick with a command.
+exec "$(command -v node || echo /opt/homebrew/bin/node)" "$HOME/Documents/pick/pick.mjs" "$@"

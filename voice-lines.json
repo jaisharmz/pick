@@ -1,0 +1,29 @@
+{
+  "about": "The lines pick's Voices shelf plays for each spoken-reply voice, 1 to 6 on the shelf. Each shows something the speak skill's tuned model changes: the greeting, a question, an 'oh' opener with acronyms, course codes, plain everyday talk, and a line read as a book (for Läsa's narrator, set with b). {name} is the voice's short name. voice-samples.py renders each through the original and the tuned model.",
+  "lines": [
+    {
+      "label": "hello",
+      "text": "Hey, this is {name}. The tracker sweep is done."
+    },
+    {
+      "label": "question",
+      "text": "Do you want me to go ahead with it?"
+    },
+    {
+      "label": "oh, my bad",
+      "text": "Oh, my bad. The API was down, so I reran the PRs."
+    },
+    {
+      "label": "courses",
+      "text": "CS 101 is due Friday, and ECON 200 is next week."
+    },
+    {
+      "label": "everyday",
+      "text": "Honestly, it's pretty close. I just need you to approve one thing before I run it."
+    },
+    {
+      "label": "book",
+      "text": "It is a truth universally acknowledged, that a single man in possession of a good fortune, must be in want of a wife."
+    }
+  ]
+}

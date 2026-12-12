@@ -1,0 +1,3 @@
+*.wav
+out/
+.DS_Store
